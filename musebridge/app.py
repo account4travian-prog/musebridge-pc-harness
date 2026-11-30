@@ -326,8 +326,10 @@ class Worker(QObject):
             try:
                 pair(self.store, port, token, self.status.emit, self.pair_stop)
             except Exception as exc:
-                self.status.emit('Pairing stopped (' + type(exc).__name__ +
-                                 '). Check cable, port and SDK token; then retry.')
+                hint = ('Check Bluetooth, the board port (if one is used) and SDK token; then retry.'
+                        if sys.platform != 'win32' else
+                        'Check cable, port and SDK token; then retry.')
+                self.status.emit('Pairing stopped (' + type(exc).__name__ + '). ' + hint)
         self.pair_thread = threading.Thread(target=run, daemon=True)
         self.pair_thread.start()
 
@@ -385,6 +387,11 @@ class Window(ChatPresentation,ShellActions,QMainWindow):
         self.refresh_conversations()
         self.conversations.currentIndexChanged.connect(self.switch_conversation)
         self.load_conversation();self.update_status('Offline')
+        if sys.platform != "win32" and not self.worker.store.using_keyring:
+            # Surface the file fallback at startup: without a keyring the
+            # pairing secrets live as plaintext in a 0600 file, and nothing
+            # else in the UI says so.
+            self.handle_activity('Warning: no Linux keyring is available, so pairing secrets are stored in a plaintext 0600 file in the profile directory.')
         geometry=self.worker.catalog.preference('window_geometry')
         if geometry:
             try:self.restoreGeometry(bytes.fromhex(geometry))
@@ -524,9 +531,17 @@ class Window(ChatPresentation,ShellActions,QMainWindow):
     def pair_dialog(self):
         dialog = QDialog(self); dialog.setWindowTitle('Pair this PC with Muse')
         form = QFormLayout(dialog)
-        hint = QLabel('Connect the flashed ESP32 through its USB-UART socket.\n'
-                      'In the Muse phone app: Devices → Developer mode → Add Device.\n'
-                      'Pairing follows the SDK’s phone-confirmation policy.')
+        if sys.platform == 'win32':
+            hint_text = ('Connect the flashed ESP32 through its USB-UART socket.\n'
+                         'In the Muse phone app: Devices → Developer mode → Add Device.\n'
+                         'Pairing follows the SDK’s phone-confirmation policy.')
+        else:
+            hint_text = ('Pairing uses this PC’s own Bluetooth.\n'
+                         'In the Muse phone app: Devices → Developer mode → Add Device.\n'
+                         'Pairing follows the SDK’s phone-confirmation policy.\n'
+                         'No board port is needed unless this PC has no Bluetooth,\n'
+                         'in which case connect the flashed ESP32 and pick its port.')
+        hint = QLabel(hint_text)
         form.addRow(hint)
         ports = QComboBox()
         for port in comports():
@@ -536,7 +551,14 @@ class Window(ChatPresentation,ShellActions,QMainWindow):
         token.setPlaceholderText('mgst_… from gadgets.muse.ai'); form.addRow('SDK token', token)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(dialog.accept); buttons.rejected.connect(dialog.reject); form.addRow(buttons)
-        if dialog.exec() and ports.currentData():
+        no_port_ok = False
+        if sys.platform != "win32":
+            # Native BLE needs no board port, but on a Bluetooth-less machine
+            # OK with no port would hand port=None to SerialTransport.
+            from .linux_support import has_bluetooth
+
+            no_port_ok = has_bluetooth()
+        if dialog.exec() and (ports.currentData() or no_port_ok):
             self.worker.begin_pair(ports.currentData(), token.text().strip())
         token.clear()
 

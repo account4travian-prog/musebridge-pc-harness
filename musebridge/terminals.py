@@ -1,8 +1,10 @@
 """Owned ConPTY sessions supervised by the existing Windows JobManager."""
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
+import shlex
 import sqlite3
 import sys
 import threading
@@ -49,6 +51,11 @@ class TerminalManager:
         if not isinstance(argv,list) or not argv or len(argv)>50 or any(not isinstance(a,str) or '\0' in a for a in argv) or len(json.dumps(argv))>16000:raise ValueError('Terminal argv must be a bounded string list')
         if not Path(argv[0]).is_absolute() or not Path(argv[0]).is_file():raise ValueError('Terminal executable must be an absolute existing path')
         if not isinstance(request_id,str) or not request_id or len(request_id)>200:raise ValueError('Invalid terminal request ID')
+        if sys.platform != "win32":
+            # The terminal host is ConPTY-only (winpty). On Linux there is no
+            # host until Phase 2, so fail here instead of recording an
+            # 'accepted' session for a host that cannot run.
+            raise ValueError('Interactive terminals need ConPTY (Windows only until Phase 2)')
         c=self.catalog.conversation(cid)
         if not c['project_id']:raise ValueError('Choose a project for an interactive terminal')
         from .workspace import Workspace
@@ -68,9 +75,16 @@ class TerminalManager:
                 (identifier,cid,key,digest,json.dumps(argv),str(selected),rows,cols,'accepted',None,time.time()))
         try:
             helper=[sys.executable,'-m','musebridge.terminal_host','--state',str(self.path),'--session',identifier]
-            # JobManager's public execution contract is PowerShell. Every
-            # argument is a literal single-quoted value, never interpolated code.
-            script='& '+' '.join("'"+arg.replace("'","''")+"'" for arg in helper)+'; exit $LASTEXITCODE'
+            if os.name == 'nt':
+                # JobManager's public execution contract is PowerShell. Every
+                # argument is a literal single-quoted value, never interpolated code.
+                script='& '+' '.join("'"+arg.replace("'","''")+"'" for arg in helper)+'; exit $LASTEXITCODE'
+            else:
+                # On Linux the job runs under bash: quote each argument for
+                # POSIX sh. The host itself is still ConPTY-only (winpty), so
+                # it fails there with a clear import error until a POSIX PTY
+                # host lands; the launcher no longer masks it as a bash error.
+                script=shlex.join(helper)
             job=self.jobs.start('terminal:'+key,script,str(selected),timeout_s=3600)
             with self.catalog.lock,self.catalog.db:self.catalog.db.execute('INSERT OR IGNORE INTO job_links VALUES(?,?)',(job['job_id'],cid))
             with self.lock,self.db:self.db.execute("UPDATE sessions SET job_id=? WHERE id=?",(job['job_id'],identifier))
