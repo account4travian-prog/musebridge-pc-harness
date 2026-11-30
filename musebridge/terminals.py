@@ -51,6 +51,11 @@ class TerminalManager:
         if not isinstance(argv,list) or not argv or len(argv)>50 or any(not isinstance(a,str) or '\0' in a for a in argv) or len(json.dumps(argv))>16000:raise ValueError('Terminal argv must be a bounded string list')
         if not Path(argv[0]).is_absolute() or not Path(argv[0]).is_file():raise ValueError('Terminal executable must be an absolute existing path')
         if not isinstance(request_id,str) or not request_id or len(request_id)>200:raise ValueError('Invalid terminal request ID')
+        if sys.platform != "win32":
+            # The terminal host is ConPTY-only (winpty). On Linux there is no
+            # host until Phase 2, so fail here instead of recording an
+            # 'accepted' session for a host that cannot run.
+            raise ValueError('Interactive terminals need ConPTY (Windows only until Phase 2)')
         c=self.catalog.conversation(cid)
         if not c['project_id']:raise ValueError('Choose a project for an interactive terminal')
         from .workspace import Workspace

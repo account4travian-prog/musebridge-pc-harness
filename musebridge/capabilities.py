@@ -28,6 +28,11 @@ def manifest(router,cid):
         if policy['paused'] and name in ('mcp.tools','mcp.read','mcp.call'):enabled=False
         if not project and name=='artifact.add':enabled=False
         if name in ('vision.observe','screen.look') and not router.vision.status(cid)['enabled']:enabled=False
+        if os.name != 'nt' and name.split('.')[0] in ('terminal','desktop','screen'):
+            # No Linux implementation until Phase 2: terminals need ConPTY,
+            # desktop automation needs Windows UI Automation, and screen
+            # capture has no Linux path. Do not advertise them.
+            enabled=False
         tools[name]={'effect':effect,'enabled':enabled,'required':schema['required'],'optional':schema['optional'],
                      'description':schema['description']}
     _is_windows = os.name == 'nt'

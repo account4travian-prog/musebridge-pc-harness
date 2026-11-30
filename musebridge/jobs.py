@@ -233,10 +233,19 @@ class JobManager:
         try:
             handle.wait(timeout=grace_s)
         except subprocess.TimeoutExpired:
-            try:
-                os.killpg(pgid, signal.SIGKILL)
-            except (ProcessLookupError, PermissionError):
-                pass
+            pass
+        # The leader may exit promptly while a child that ignored SIGTERM
+        # survives and holds the output pipe open. If anything in the group
+        # is still alive, kill the group outright, whatever the wait above
+        # reported.
+        try:
+            os.killpg(pgid, 0)
+        except (ProcessLookupError, PermissionError):
+            return
+        try:
+            os.killpg(pgid, signal.SIGKILL)
+        except (ProcessLookupError, PermissionError):
+            pass
 
     def cancel(self, job_id):
         with self._condition:

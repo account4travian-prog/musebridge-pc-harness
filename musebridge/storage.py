@@ -1,9 +1,11 @@
-"""User-bound secret storage; no plaintext provisioning tokens on disk.
+"""User-bound secret storage.
 
-Windows keeps the original DPAPI files (``<name>.dpapi``). On Linux the
-same Store API is backed by :class:`musebridge.linux_support.SecretStore`:
-the Linux keyring (Secret Service) with a 0600 file fallback
-(``<name>.secret`` in the profile directory).
+Windows keeps the original DPAPI files (``<name>.dpapi``), so no plaintext
+provisioning tokens are on disk there. On Linux the same Store API is backed
+by :class:`musebridge.linux_support.SecretStore`: the Linux keyring (Secret
+Service) when available, otherwise a plaintext 0600 file fallback
+(``<name>.secret`` in the profile directory). ``Store.using_keyring``
+reports which backend is in use.
 """
 import json
 import os
@@ -83,6 +85,17 @@ class Store:
         self.directory.mkdir(parents=True, exist_ok=True)
         self.lock = threading.RLock()
         self._secrets = None if _IS_WINDOWS else SecretStore(directory=self.directory)
+
+    @property
+    def using_keyring(self) -> bool:
+        """True when secrets go to the OS keyring (or DPAPI on Windows).
+
+        On Linux this is False while the 0600 file fallback is in use, so
+        callers can warn instead of assuming keyring storage.
+        """
+        if _IS_WINDOWS:
+            return True
+        return self._secrets.using_keyring
 
     def load(self, name):
         with self.lock:

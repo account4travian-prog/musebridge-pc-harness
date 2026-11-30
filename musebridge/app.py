@@ -347,6 +347,11 @@ class Window(ShellActions,QMainWindow):
         self.refresh_conversations()
         self.conversations.currentIndexChanged.connect(self.switch_conversation)
         self.load_conversation();self.update_status('Offline')
+        if sys.platform != "win32" and not self.worker.store.using_keyring:
+            # Surface the file fallback at startup: without a keyring the
+            # pairing secrets live as plaintext in a 0600 file, and nothing
+            # else in the UI says so.
+            self.handle_activity('Warning: no Linux keyring is available, so pairing secrets are stored in a plaintext 0600 file in the profile directory.')
         geometry=self.worker.catalog.preference('window_geometry')
         if geometry:
             try:self.restoreGeometry(bytes.fromhex(geometry))
@@ -523,7 +528,14 @@ class Window(ShellActions,QMainWindow):
         token.setPlaceholderText('mgst_… from gadgets.muse.ai'); form.addRow('SDK token', token)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(dialog.accept); buttons.rejected.connect(dialog.reject); form.addRow(buttons)
-        if dialog.exec() and (ports.currentData() or sys.platform != 'win32'):
+        no_port_ok = False
+        if sys.platform != "win32":
+            # Native BLE needs no board port, but on a Bluetooth-less machine
+            # OK with no port would hand port=None to SerialTransport.
+            from .linux_support import has_bluetooth
+
+            no_port_ok = has_bluetooth()
+        if dialog.exec() and (ports.currentData() or no_port_ok):
             self.worker.begin_pair(ports.currentData(), token.text().strip())
         token.clear()
 

@@ -121,7 +121,7 @@ Setup on Ubuntu (the venv must be built on the system Python with
 ```bash
 git clone https://github.com/facebookincubator/muse-gadget-sdk vendor/muse-gadget-sdk
 git -C vendor/muse-gadget-sdk checkout 9d8cca156cdec9ea06efcf854b03dccc5ca76d42
-uv sync --python /usr/bin/python3
+uv sync --python /usr/bin/python3 --system-site-packages
 ```
 
 What works: pairing from the Muse app, the chat window, shell and file tools,

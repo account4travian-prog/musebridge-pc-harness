@@ -28,17 +28,38 @@ class OnlineNetwork:
 def _linux_transport_factory(port, name, on_write, on_disconnect):
     """Build the SDK's native Linux BLE peripheral.
 
-    ``port`` is the ESP32 serial port; unused on Linux, where the system
-    Bluetooth adapter serves the GATT peripheral directly. Needs BlueZ plus
-    python3-dbus and python3-gi (system packages with no wheels); the venv
-    must use --system-site-packages to see them.
+    ``port`` is an explicit ESP32 serial port: when given it wins over
+    native BLE, so a user who deliberately picks the board gets the serial
+    bridge. Otherwise the system Bluetooth adapter serves the GATT
+    peripheral directly, but only when ``BleServer`` imports (BlueZ plus
+    python3-dbus and python3-gi, system packages with no wheels); the venv
+    must use --system-site-packages to see them. When the import fails the
+    serial bridge is used instead of raising, or a clear error is raised
+    when no serial port was given to fall back to.
     """
-    from musegadget.ble_server import BleServer
+    if port:
+        return SerialTransport(port, name, on_write, on_disconnect)
+    try:
+        from musegadget.ble_server import BleServer
+    except Exception:
+        if not port:
+            raise RuntimeError(
+                "Native Linux BLE is unavailable (BleServer did not import: "
+                "needs BlueZ plus python3-dbus and python3-gi visible to the "
+                "venv, e.g. built with --system-site-packages), and no ESP32 "
+                "serial port was given"
+            )
+        return SerialTransport(port, name, on_write, on_disconnect)
     return BleServer(name, on_write, on_disconnect)
 
 
 def _default_transport_factory():
-    """Native Linux BLE when the machine has Bluetooth, else the ESP32 bridge."""
+    """Native Linux BLE when the machine has Bluetooth, else the ESP32 bridge.
+
+    The choice is made by the returned factory, which sees the requested
+    port: an explicit port always uses the serial bridge, and native BLE is
+    only used when BleServer imports (see _linux_transport_factory).
+    """
     if sys.platform != "win32":
         try:
             from .linux_support import has_bluetooth

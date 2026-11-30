@@ -18,6 +18,7 @@ import hashlib
 import os
 import shutil
 import subprocess
+import tempfile
 from pathlib import Path
 
 SERVICE_NAME = "musebridge-linux"
@@ -44,14 +45,25 @@ def desktop_environment() -> str:
 
 
 def has_bluetooth() -> bool:
-    """True when a Bluetooth controller is present and unblocked."""
-    if Path("/sys/class/bluetooth").exists() and any(Path("/sys/class/bluetooth").iterdir()):
-        return True
+    """True when a Bluetooth controller is present and unblocked.
+
+    Never raises: any detection failure counts as "no Bluetooth", so
+    pairing can still fall back to the ESP32 serial bridge instead of
+    dying in ``pair()``.
+    """
+    try:
+        if Path("/sys/class/bluetooth").exists() and any(Path("/sys/class/bluetooth").iterdir()):
+            return True
+    except OSError:
+        pass
     if shutil.which("bluetoothctl") is None:
         return False
-    result = subprocess.run(
-        ["bluetoothctl", "list"], capture_output=True, text=True, timeout=10
-    )
+    try:
+        result = subprocess.run(
+            ["bluetoothctl", "list"], capture_output=True, text=True, timeout=10
+        )
+    except (subprocess.TimeoutExpired, OSError):
+        return False
     return "Controller" in result.stdout
 
 
@@ -113,9 +125,30 @@ class SecretStore:
             )
             return
         path = self._file_path(name)
+        # The profile directory holds plaintext secrets, so enforce 0700 on
+        # the directory actually in use (config_dir() only covers the
+        # default path; a MUSEBRIDGE_DATA_DIR profile is created plain).
         path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_bytes(raw)
-        os.chmod(path, 0o600)
+        os.chmod(path.parent, 0o700)
+        # Atomic 0600 write, mirroring the Windows tmp-write + fsync +
+        # replace: the temp file is created 0600 (never world-readable,
+        # even briefly), fsynced, then moved into place, so a crash
+        # mid-write cannot destroy the only copy.
+        fd, tmp_name = tempfile.mkstemp(dir=str(path.parent), prefix=path.name + ".", suffix=".tmp")
+        tmp = Path(tmp_name)
+        try:
+            with os.fdopen(fd, "wb") as stream:
+                stream.write(raw)
+                stream.flush()
+                os.fsync(stream.fileno())
+            os.chmod(tmp, 0o600)
+            os.replace(tmp, path)
+        except BaseException:
+            try:
+                tmp.unlink()
+            except OSError:
+                pass
+            raise
 
     def unprotect(self, name: str) -> bytes | None:
         if self._keyring is not None:
