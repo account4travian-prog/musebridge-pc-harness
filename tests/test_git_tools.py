@@ -73,6 +73,80 @@ def test_fresh_worktree_is_registered_and_preserves_original_dirty_state(setup_r
     assert catalog.conversation(result["conversation"]["id"])["project_id"] == result["project"]["id"]
 
 
+def test_scope_menu_worktree_to_command_review_and_held_restart(setup_repo):
+    from PySide6.QtCore import QTimer
+    from PySide6.QtWidgets import QApplication, QLineEdit, QPushButton
+    from musebridge.app import Window, Worker
+    from musebridge.project_ui import WorktreeDialog
+    from musebridge.storage import Store
+
+    app = QApplication.instance() or QApplication([])
+    tmp_path, repo, _, _, _, _ = setup_repo
+    (repo / 'tracked.txt').write_text('owner edit\n', encoding='utf-8')
+    before = git(repo, 'status', '--porcelain=v1').stdout
+    state = tmp_path / 'window'
+    window = Window(Worker(Store(state)))
+    reopened = None
+    timer = QTimer()
+    timer.setSingleShot(True)
+
+    def close_stuck_dialog():
+        dialog = app.activeModalWidget()
+        if isinstance(dialog, WorktreeDialog):
+            dialog.done(0)
+
+    timer.timeout.connect(close_stuck_dialog)
+    try:
+        project = window.worker.catalog.create_project('Source', repo)
+        source = window.worker.catalog.create_conversation('Source chat', project['id'])['id']
+        window.open_conversation(source)
+        window.input.setPlainText('Keep my draft')
+
+        def create():
+            dialog = app.activeModalWidget()
+            if isinstance(dialog, WorktreeDialog):
+                dialog.findChildren(QLineEdit)[0].setText('muse/ui-review')
+                next(b for b in dialog.findChildren(QPushButton) if b.text() == 'Create worktree').click()
+
+        QTimer.singleShot(0, create)
+        timer.start(15000)
+        menu = window.workspace_menu()
+        next(action for action in menu.actions() if action.text() == 'Create isolated worktree…').trigger()
+        timer.stop()
+        isolated = window.current_id
+        assert isolated != source
+        catalog = window.worker.catalog
+        worktree = Path(catalog.context(isolated)['project']['root'])
+        assert worktree != repo and (worktree / 'tracked.txt').read_text() == 'base\n'
+        assert window.scope_button.toolTip() == str(worktree)
+        assert window.project_label.toolTip() == str(worktree)
+        assert catalog.draft(source) == 'Keep my draft'
+
+        next(action for action in window.workspace_menu().actions() if action.text() == 'Open Terminal').trigger()
+        assert window.tabs.currentIndex() == 6
+        router = window.worker.router
+        run = router.execution.begin_run(isolated)
+        params = {'conversation_id': isolated, 'run_id': run}
+        job = router.call('shell.run', {**params,'shell':'cmd','command':'echo isolated artifact>result.txt'})
+        assert job['ok'] and job['payload']['exit_code'] == 0
+        router.execution.state(isolated, run, 'remote_finished')
+        next(action for action in window.workspace_menu().actions() if action.text() == 'Open run review').trigger()
+        assert window.tabs.currentIndex() == 3 and 'isolated artifact' in window.change_diff.toPlainText()
+        assert git(repo, 'status', '--porcelain=v1').stdout == before
+
+        queued = window.worker.queue.add(isolated, 'Pending after restart')
+        window.close()
+        reopened = Window(Worker(Store(state)))
+        assert reopened.current_id == isolated
+        assert reopened.worker.queue.rows(isolated)[0]['id'] == queued
+        assert reopened.worker.queue.claim(isolated) is None
+    finally:
+        timer.stop()
+        if reopened:
+            reopened.close()
+        window.close()
+
+
 def test_worktree_creation_refuses_occupied_branch_and_never_retries(setup_repo):
     _tmp, repo, _catalog, _project, conversation, tools = setup_repo
     git(repo, "branch", "already-there")

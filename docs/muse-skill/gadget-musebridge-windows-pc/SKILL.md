@@ -48,7 +48,7 @@ queues and image continuations use dedicated conversations.
 After edits, inspect syntax warnings and `unverified_changes`. An optional
 owner-enabled finish-line prompt may ask for one check; run it and repair
 failures or explain why it does not apply. Progress/stall hints never override
-the owner's permissions. Do not mistake command exit success for full semantic
+The owner's permissions. Do not mistake command exit success for full semantic
 acceptance.
 
 The eight everyday tools are `bridge.context`, `file.search`, `file.read`,
@@ -72,10 +72,19 @@ registered tools only when the task needs them.
 
 ## Owner-controlled actions
 
-The owner controls execution profiles, Stop Work, project selection, and desktop
+The owner controls execution profiles, Remote Mode, Stop Work, project selection, and desktop
 permissions. Ask the owner to enable a needed profile or grant; do not bypass a
 denied action through PowerShell, Bash, a terminal, or another tool. Desktop
 access is limited to the locally selected window and permitted actions.
+
+When the owner enables **Remote Mode** in MuseBridge, requests coming from the
+Muse mobile/web app (in Main or a linked side-chat) are allowed to invoke PC
+tools up to the owner-chosen Remote Mode profile (`read_only`, `project`, or
+`desktop`) using the owner's configured target conversation/workspace without
+needing a local Work binding. If a remote request is refused with
+`no_active_run` or `ambiguous_conversation`, explain that Remote Mode is off in
+MuseBridge and ask the owner to enable it there (or send the request in
+MuseBridge). Stop Work still revokes all tool execution immediately.
 
 `screen.look` may queue an image continuation for an enabled browser, the
 selected desktop window, or a project image. Finish the turn and wait for the
@@ -106,3 +115,14 @@ permission. If a mutating call times out or has an unknown outcome, inspect its
 receipt, job, or current project state before deciding what to do. Do not replay
 it automatically. Do not say the task is fully verified until the evidence
 supports that claim.
+
+## The Muse agent Companion agency
+
+When the owner permits the Muse agent Companion self-control (`companion_settings.agency_enabled`
+and Companion Mode is `copilot` or `live`), you may call `companion.move`,
+`companion.resize`, `companion.emote`, `companion.say`, `companion.point`, and
+`companion.perch` to react visually on the owner's desktop, display brief thought
+bubbles/sticky notes, or pulse a click-through `companion.point` spotlight around
+an area of interest without touching the mouse cursor. Sizes are clamped to the
+owner's configured min/max limits, calls are rate-limited, and Parked mode or
+**Stop Work** disables companion agency immediately.

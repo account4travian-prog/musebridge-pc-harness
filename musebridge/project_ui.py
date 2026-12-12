@@ -72,30 +72,90 @@ def notes_dialog(w):
 
 def git_dialog(w):
     cid=w.current_id;dialog=QDialog(w);dialog.setWindowTitle('Git review and isolated workspaces');dialog.resize(950,700)
-    layout=QVBoxLayout(dialog);hint=QLabel('Inspect changes or create a fresh worktree. The original checkout is never switched or cleaned.');hint.setWordWrap(True);layout.addWidget(hint)
-    output=QPlainTextEdit();output.setReadOnly(True);layout.addWidget(output,1)
+    layout=QVBoxLayout(dialog);hint=QLabel('Review changes in the current Git workspace.');hint.setWordWrap(True);layout.addWidget(hint)
+    output=QPlainTextEdit();output.setObjectName('reviewText');output.setReadOnly(True);layout.addWidget(output,1)
+    from .diff_highlight import UnifiedDiffHighlighter
+    highlighter=UnifiedDiffHighlighter(output.document())
+    highlighter.setDocument(None)
     row=QHBoxLayout();buttons=[]
     def show(name,params=None):
         for b in buttons:b.setEnabled(False)
         def done(result):
-            output.setPlainText(json.dumps(result,indent=2,ensure_ascii=False))
+            payload=result.get('payload',{})
+            text=(payload.get('diff') or 'No changes in this diff.') if result.get('ok') and name=='git.diff' else json.dumps(result,indent=2,ensure_ascii=False)
+            highlighter.setDocument(output.document() if result.get('ok') and name=='git.diff' else None)
+            output.setPlainText(text)
             for b in buttons:b.setEnabled(True)
         background(dialog,lambda:w.worker.router.call(name,{'conversation_id':cid,**(params or {})}),done,lambda error:done({'error':error}))
     for label,name,params in [('Status','git.status',{}),('Diff','git.diff',{}),('Staged diff','git.diff',{'staged':True}),('Branches','git.branches',{}),('Worktrees','git.worktrees',{})]:
         button=QPushButton(label);button.clicked.connect(lambda checked=False,n=name,p=params:show(n,p));row.addWidget(button);buttons.append(button)
     layout.addLayout(row)
-    create_row=QHBoxLayout();branch=QLineEdit();branch.setPlaceholderText('Fresh branch name');base=QLineEdit();base.setPlaceholderText('Base ref (default HEAD)')
-    create=QPushButton('Create isolated worktree');create_row.addWidget(branch,1);create_row.addWidget(base,1);create_row.addWidget(create);layout.addLayout(create_row)
-    def worktree():
-        create.setEnabled(False);params={'conversation_id':cid,'branch':branch.text()}
-        if base.text().strip():params['base']=base.text().strip()
-        def done(result):
-            create.setEnabled(True)
-            if not result['ok']:output.setPlainText(result['error']['message']);return
-            newcid=result['payload']['conversation']['id'];dialog.accept();w.refresh_conversations(newcid);w.switch_conversation()
-            w.handle_activity('Isolated worktree created. Work in this separate project conversation.')
-        background(dialog,lambda:w.worker.router.call('git.worktree.create',params),done,lambda error:(create.setEnabled(True),output.setPlainText(error)))
-    create.clicked.connect(worktree);show('git.status');dialog.exec()
+    create=QPushButton('Create isolated worktree');create.setObjectName('panelAction')
+    create.clicked.connect(lambda:dialog.accept() if isolated_worktree_dialog(w,parent=dialog) else None)
+    layout.addWidget(create,0,Qt.AlignmentFlag.AlignLeft);show('git.status');dialog.exec()
+
+
+class WorktreeDialog(QDialog):
+    pending = False
+
+    def reject(self):
+        if not self.pending:
+            super().reject()
+
+
+def isolated_worktree_dialog(w, *, parent=None):
+    if not w.save_draft() or (w.plan_dirty and not w.save_plan(quiet=True)):
+        return False
+    cid=w.current_id
+    project=w.worker.catalog.context(cid)['project']
+    if project is None:
+        return False
+
+    dialog=WorktreeDialog(parent or w)
+    dialog.setWindowTitle('Create isolated worktree')
+    dialog.resize(490,220)
+    fields=QFormLayout(dialog)
+    branch=QLineEdit();branch.setAccessibleName('New branch name')
+    base=QLineEdit();base.setAccessibleName('Base ref');base.setPlaceholderText('HEAD')
+    source=QLabel(project['root']);source.setTextFormat(Qt.TextFormat.PlainText)
+    source.setWordWrap(True);source.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
+    fields.addRow('Source workspace',source)
+    fields.addRow('New branch',branch)
+    fields.addRow('Base ref',base)
+    status=QLabel();status.setTextFormat(Qt.TextFormat.PlainText);status.setWordWrap(True)
+    fields.addRow(status)
+    buttons=QDialogButtonBox(QDialogButtonBox.StandardButton.Cancel)
+    create=buttons.addButton('Create worktree',QDialogButtonBox.ButtonRole.AcceptRole)
+    create.setEnabled(False)
+    fields.addRow(buttons)
+    buttons.rejected.connect(dialog.reject)
+    branch.textChanged.connect(lambda value:create.setEnabled(bool(value.strip())))
+
+    def finish(result):
+        dialog.pending=False
+        if result.get('ok'):
+            dialog.target=result['payload']['conversation']['id']
+            dialog.accept()
+            return
+        status.setText(result['error']['message'])
+        for control in (branch,base,buttons):control.setEnabled(True)
+
+    def launch():
+        dialog.pending=True
+        status.setText('Creating the worktree and dedicated conversation…')
+        for control in (branch,base,buttons):control.setEnabled(False)
+        params={'conversation_id':cid,'branch':branch.text().strip()}
+        if base.text().strip():
+            params['base']=base.text().strip()
+        background(dialog,lambda:w.worker.router.call('git.worktree.create',params,expected_conversation_id=cid),
+                   finish,lambda message:finish({'error':{'message':message}}))
+
+    buttons.accepted.connect(launch)
+    if not dialog.exec():
+        return False
+    w.open_conversation(dialog.target)
+    w.handle_activity('Isolated worktree created. The new conversation uses that checkout.')
+    return True
 
 
 def hooks_dialog(w):
@@ -171,7 +231,7 @@ def vision_dialog(w):
     cid=w.current_id;service=w.worker.router.vision
     if not w.worker.catalog.context(cid)['project']:w.handle_activity('Choose a project for automatic visual feedback');return
     state=service.status(cid);dialog=QDialog(w);dialog.setWindowTitle('Automatic visual feedback');dialog.resize(750,550)
-    layout=QVBoxLayout(dialog);hint=QLabel('When Muse requests an observation, capture an enabled source and send its image automatically after that turn ends. Continue in the same chat, up to six images per chain. Images cannot grant new permissions. Grants pause on app restart.');hint.setWordWrap(True);layout.addWidget(hint)
+    layout=QVBoxLayout(dialog);hint=QLabel('When Muse requests an observation, capture an enabled source and send its image automatically after that turn ends. Continue in the same chat, up to six images per chain. Images cannot grant new permissions. Grants persist across app restarts.');hint.setWordWrap(True);layout.addWidget(hint)
     enabled=QCheckBox('Enable automatic visual continuations for this project');enabled.setChecked(state['enabled']);layout.addWidget(enabled)
     browser=QCheckBox('Allow this conversation’s owned headless browser');browser.setChecked(state['browser'] or not state['enabled']);layout.addWidget(browser)
     windows=QComboBox();windows.addItem('No desktop window allowed',None);layout.addWidget(windows)

@@ -1,39 +1,119 @@
 """Persisted work overview and silent, opt-in attention indicators."""
 import time
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QWidget,QVBoxLayout,QLabel,QTreeWidget,QTreeWidgetItem,QCheckBox,QPushButton
+from PySide6.QtWidgets import (QWidget,QVBoxLayout,QHBoxLayout,QLabel,QTreeWidget,
+    QTreeWidgetItem,QCheckBox,QPushButton)
 
 
 def work_rows(worker):
-    rows=[]
-    for conversation in worker.catalog.conversations():
-        cid=conversation['id'];runs=worker.catalog.rows('SELECT state,origin FROM runs WHERE conversation_id=? ORDER BY created DESC LIMIT 1',(cid,))
-        pending=worker.catalog.rows("SELECT state,count(*) AS n FROM request_queue_v1 WHERE conversation_id=? AND state IN ('pending','sending','unknown') GROUP BY state",(cid,))
-        links=worker.catalog.rows('SELECT job_id FROM job_links WHERE conversation_id=? ORDER BY rowid DESC LIMIT 100',(cid,))
-        states=worker.router.jobs.states(link['job_id'] for link in links)
-        active=sum(state in ('accepted','running') for state in states.values())
-        uncertain=sum(p['n'] for p in pending if p['state']=='unknown')
-        state='Idle'
-        if runs:
-            state={'sending':'Sending','acknowledged':'Muse working','remote_finished':'Muse turn ended','remote_reply_finished':'Muse reply ended','succeeded':'Local tool finished',
-                   'failed':'Failed','interrupted':'Paused','unknown':'Inspect uncertain outcome','local':'Local work'}.get(runs[0]['state'],runs[0]['state'])
-        if uncertain:state='Inspect uncertain send'
-        elif active:state='Local jobs running'
-        queued=sum(p['n'] for p in pending if p['state']=='pending')
-        rows.append({'id':cid,'title':conversation['title'],'state':state,'active_jobs':active,'queued':queued,
-            'queue_mode':'Enabled' if cid in worker.queue.enabled else 'Held','goal':conversation['goal_state']})
+    conversations = worker.catalog.conversations()
+    latest_runs = {}
+    for row in worker.catalog.rows(
+        'SELECT r.conversation_id, r.state, r.origin '
+        'FROM runs r '
+        'JOIN (SELECT conversation_id, MAX(created) AS mc FROM runs GROUP BY conversation_id) latest '
+        'ON r.conversation_id = latest.conversation_id AND r.created = latest.mc'
+    ):
+        latest_runs[row['conversation_id']] = row
+
+    queue_counts = {}
+    for row in worker.catalog.rows(
+        "SELECT conversation_id, state, COUNT(*) AS n "
+        "FROM request_queue_v1 "
+        "WHERE state IN ('pending','sending','unknown') "
+        "GROUP BY conversation_id, state"
+    ):
+        counts = queue_counts.setdefault(row['conversation_id'], {})
+        counts[row['state']] = row['n']
+
+    links_by_cid = {}
+    all_job_ids = []
+    for row in worker.catalog.rows(
+        'SELECT conversation_id, job_id FROM ('
+        '  SELECT conversation_id, job_id, '
+        '         ROW_NUMBER() OVER (PARTITION BY conversation_id ORDER BY rowid DESC) AS rn '
+        '  FROM job_links'
+        ') WHERE rn <= 100'
+    ):
+        links_by_cid.setdefault(row['conversation_id'], []).append(row['job_id'])
+        all_job_ids.append(row['job_id'])
+
+    job_states = {}
+    unique_jobs = list(dict.fromkeys(all_job_ids))
+    for offset in range(0, len(unique_jobs), 500):
+        job_states.update(worker.router.jobs.states(unique_jobs[offset:offset + 500]))
+
+    state_labels = {
+        'sending': 'Sending',
+        'acknowledged': 'Muse working',
+        'remote_finished': 'Muse turn ended',
+        'remote_reply_finished': 'Muse reply ended',
+        'succeeded': 'Local tool finished',
+        'failed': 'Failed',
+        'interrupted': 'Paused',
+        'unknown': 'Inspect uncertain outcome',
+        'local': 'Local work',
+    }
+    rows = []
+    for conversation in conversations:
+        cid = conversation['id']
+        run = latest_runs.get(cid)
+        q = queue_counts.get(cid, {})
+        active = sum(job_states.get(jid) in ('accepted', 'running') for jid in links_by_cid.get(cid, ()))
+        uncertain = q.get('unknown', 0)
+        state = 'Idle'
+        if run:
+            state = state_labels.get(run['state'], run['state'])
+        if uncertain:
+            state = 'Inspect uncertain send'
+        elif active:
+            state = 'Local jobs running'
+        queued = q.get('pending', 0)
+        rows.append({
+            'id': cid,
+            'title': conversation['title'],
+            'state': state,
+            'active_jobs': active,
+            'queued': queued,
+            'queue_mode': 'Enabled' if cid in worker.queue.enabled else 'Held',
+            'goal': conversation['goal_state'],
+        })
     return rows
 
 
 def build_overview_page(w):
     page=QWidget();layout=QVBoxLayout(page);layout.setContentsMargins(28,22,28,16)
-    layout.addWidget(QLabel('Work across conversations'))
-    hint=QLabel('Local jobs remain visible when you switch chats. A remote turn ending is separate from verified task completion. Main opens through Atlas; dedicated-chat queues continue in the background.');hint.setWordWrap(True);layout.addWidget(hint)
-    w.overview_tree=QTreeWidget();w.overview_tree.setHeaderLabels(['Conversation','Activity','Local jobs','Queued','Queue','Goal']);w.overview_tree.setRootIsDecorated(False);w.overview_tree.setAccessibleName('All conversation work');layout.addWidget(w.overview_tree,1)
-    def open_selected():
+    title=QLabel('Work across conversations');title.setObjectName('panelTitle');layout.addWidget(title)
+    w.overview_tree=QTreeWidget();w.overview_tree.setObjectName('workTable');w.overview_tree.setAlternatingRowColors(True)
+    w.overview_tree.setHeaderLabels(['Conversation','Activity','Local jobs','Queued','Queue','Goal'])
+    w.overview_tree.setRootIsDecorated(False);w.overview_tree.setAccessibleName('All conversation work');layout.addWidget(w.overview_tree,1)
+
+    def open_selected(tab=0):
         item=w.overview_tree.currentItem()
-        if item:w.open_conversation(item.data(0,Qt.ItemDataRole.UserRole))
-    button=QPushButton('Open selected conversation');button.clicked.connect(open_selected);layout.addWidget(button)
+        if item:
+            cid=item.data(0,Qt.ItemDataRole.UserRole)
+            w.open_conversation(cid)
+            if w.current_id==cid:
+                w.tabs.setCurrentIndex(tab)
+
+    actions=QHBoxLayout()
+    conversation=QPushButton('Open selected conversation');conversation.setObjectName('panelAction')
+    conversation.clicked.connect(lambda:open_selected());actions.addWidget(conversation)
+    queue=QPushButton('Open queue');queue.setObjectName('panelAction')
+    queue.clicked.connect(lambda:open_selected(5));actions.addWidget(queue)
+    review=QPushButton('Open run review');review.setObjectName('panelAction')
+    review.clicked.connect(lambda:open_selected(3));actions.addWidget(review)
+    actions.addStretch();layout.addLayout(actions)
+
+    def update_actions(item,*unused):
+        conversation.setEnabled(item is not None)
+        dedicated=item is not None and item.data(0,Qt.ItemDataRole.UserRole)!='main'
+        queue.setEnabled(dedicated)
+        review.setEnabled(dedicated)
+
+    w.overview_tree.currentItemChanged.connect(update_actions)
+    w.overview_tree.itemActivated.connect(lambda *_:open_selected())
+    update_actions(None)
     w.attention_enabled=QCheckBox('Show silent attention indicators for new finished or failed work')
     w.attention_enabled.setChecked(bool(w.worker.catalog.preference('attention_indicators',default=False)))
     w.attention_enabled.toggled.connect(lambda enabled:w.worker.catalog.preference('attention_indicators',enabled));layout.addWidget(w.attention_enabled)
@@ -61,9 +141,13 @@ def build_overview_page(w):
 
 
 def refresh_overview(w):
+    rows=work_rows(w.worker)
+    if rows==getattr(w,'_overview_snapshot',None):
+        return
+    w._overview_snapshot=rows
     selected=w.overview_tree.currentItem();cid=selected.data(0,Qt.ItemDataRole.UserRole) if selected else w.current_id
     w.overview_tree.clear()
-    for row in work_rows(w.worker):
+    for row in rows:
         item=QTreeWidgetItem([row['title'],row['state'],str(row['active_jobs']),str(row['queued']),row['queue_mode'],row['goal']]);item.setData(0,Qt.ItemDataRole.UserRole,row['id']);w.overview_tree.addTopLevelItem(item)
         if row['id']==cid:w.overview_tree.setCurrentItem(item)
     w.overview_tree.setColumnWidth(0,240);w.overview_tree.setColumnWidth(1,190)

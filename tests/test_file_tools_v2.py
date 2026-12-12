@@ -43,6 +43,38 @@ def test_numbered_read_pages_and_hidden_versions(harness):
     assert next_page['payload']['text'].startswith('  401| line 400')
 
 
+def test_batch_read_keeps_order_errors_budget_and_edit_receipts(harness):
+    root, _, router, cid, other = harness
+    (root / 'alpha.txt').write_text('first\n', encoding='utf-8')
+    (root / 'large.txt').write_text(('㊣✦' * 95 + '\n') * 500, encoding='utf-8')
+    outside = root.parent / 'outside.txt'
+    outside.write_text('outside sentinel', encoding='utf-8')
+    result = call(router, cid, 'file.read', paths=['alpha.txt', 'missing.txt', '../outside.txt', 'large.txt'])
+    assert result['ok']
+    items = result['payload']['items']
+    assert [entry['index'] for entry in items] == [1, 2, 3, 4]
+    assert [entry['ok'] for entry in items] == [True, False, False, True]
+    assert items[0]['text'].endswith('first')
+    assert items[1]['error']['code'] == 'not_found'
+    assert items[2]['error']['code'] == 'path_outside_project'
+    assert items[3]['more'].startswith('file.read start_line=')
+    assert 'outside sentinel' not in json.dumps(result)
+    assert len(json.dumps(result).encode()) < 24000
+    assert call(router, other, 'file.edit', path='alpha.txt', old='first', new='second')['error']['code'] == 'not_read'
+    assert call(router, cid, 'file.edit', path='alpha.txt', old='first', new='second')['ok']
+
+
+@pytest.mark.parametrize('arguments', [
+    {}, {'paths': []}, {'paths': ['alpha.txt'] * 5}, {'paths': [123]},
+    {'paths': ['x' * 1001]}, {'path': 'alpha.txt', 'paths': ['alpha.txt']},
+    {'paths': ['alpha.txt'], 'max_lines': 401},
+])
+def test_batch_read_rejects_invalid_arguments(harness, arguments):
+    _, _, router, cid, _ = harness
+    result = call(router, cid, 'file.read', **arguments)
+    assert result['error']['code'] == 'bad_arguments'
+
+
 def test_read_receipts_refuse_unread_cross_chat_and_owner_changes(harness):
     root, catalog, router, cid, other = harness
     path = root / 'code.py'

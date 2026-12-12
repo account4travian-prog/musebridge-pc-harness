@@ -166,6 +166,14 @@ class Core:
                 continue
             if remote is None and event_chat and self.catalog:
                 if any(item['remote_id']==event_chat for item in self.catalog.conversations(True) if item['remote_id']):continue
+            if event.get('type') == 'event' and event.get('event') == 'message.user' and isinstance(payload, dict):
+                msg_id = payload.get('message_id') or event.get('message_id') or payload.get('id')
+                if isinstance(msg_id, str) and msg_id not in transcript.seen and self.catalog:
+                    self.catalog.event(cid, 'remote.user_message', {'message_id': msg_id})
+                    if self.router and not self.router.paused:
+                        from .remote_mode import remote_chat_allowed
+                        if remote_chat_allowed(self.catalog, cid) and not self.router.execution.active_run(cid):
+                            self.router.execution.ensure_remote_run(cid)
             if self.event_observer:
                 self.event_observer(cid,event)
             if self.run_tracker:self.run_tracker.feed(cid,event)
@@ -308,6 +316,8 @@ class Core:
             return {**ack,'_bridge_run_id':run_id,'_bridge_tracking_ok':tracking_ok}
 
     async def run(self):
+        from .tls_win import configure_windows_tls
+        configure_windows_tls()
         ident = get_identity(self.store)
         if self.router:
             from .shells import describe_shells

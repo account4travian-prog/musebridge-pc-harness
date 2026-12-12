@@ -59,3 +59,24 @@ original camera file to strip its EXIF (phone model and timestamp; no
 GPS data was present). Secret scanning (gitleaks) and the denylist greps
 were re-run over the refreshed tree before publication: no findings
 outside the LICENSE copyright line.
+
+## Update, 2026-12-11
+
+The tree was refreshed again from the private working tree (HEAD
+c848a84b plus uncommitted work: the `atlas` CLI and the persistent
+visual-grants change). Same exclusions and replacements as before, with
+three additions this round: two short PC audio recordings in
+`audio-capture/` were left out (binary audio cannot be sanitized; their
+log sidecars are included, so the record remains); a test fixture that
+carried the owner's real LAN address was rewritten to a TEST-NET-1
+address (192.0.2.5) with the assertion unchanged; and per-device instance
+GUIDs in a device enumeration listing were replaced with a placeholder
+(the class GUIDs in it are public constants and stay). Identifiers inside
+a trial-evidence JSON file were replaced with consistent placeholders
+that preserve the file's referential structure. Secret scanning
+(gitleaks), the denylist greps and a byte scan for credential values from
+the private tree's configuration were re-run over the refreshed tree
+before publication: no findings outside the LICENSE copyright line. An
+independent checker audited the refreshed tree against the raw source;
+its one finding (the owner's first name surviving inside a link anchor)
+was fixed before publication.

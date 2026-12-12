@@ -34,7 +34,7 @@ def _add(name, description, required=None, optional=None):
 _add("bridge.context", 'Read project instructions, environment, plan, tasks, and notes. Use it to orient or refresh state before project work. For service health use bridge.health; for a narrow source lookup use file.search. Example: bridge.context(section="tasks"). Returns a concise section or the complete context when section is omitted.', optional={"section": parameter("Optional context section to return.")})
 _add("shell.run", 'Run a bounded command in the selected project and shell. Use it for tests, scripts, Git, and ordinary command line work. For an already running interactive process use terminal.send; for a returned background job use shell.job. Example: shell.run(command="python -m pytest -q", shell="powershell"). Returns exit status and output, or a job handle when the command continues.', {"command": parameter("Command text to run in the selected shell.")}, {"cwd": parameter("Project-relative working directory."), "timeout_s": parameter("Command timeout in seconds.", "number"), "shell": parameter("powershell, bash, or cmd."), "background": parameter("Return a running job handle immediately.", "boolean")})
 _add("shell.job", 'Inspect, wait for, list, or cancel a command job owned by this conversation. Use it when shell.run returns a job identifier or to list this chat’s running jobs; action defaults to wait. Start a new command with shell.run; use terminal.read for persistent interactive sessions. Example: shell.job(job_id="job-id", action="wait", wait_s=10). Returns current state, output, and exit status when known.', optional={"job_id": parameter("Job identifier returned by shell.run; omit for list."), "action": parameter("wait (default), status, cancel, or list."), "wait_s": parameter("Maximum wait, in seconds.", "number"), "cursor": parameter("Retained output cursor.", "integer")})
-_add("file.read", 'Read numbered lines from a project text file and record its version for safe later edits. Use it to inspect or prepare a file edit. For finding text across files use file.search; for binary or immutable snapshots use artifact.read. Example: file.read(path="src/app.py", start_line=1, max_lines=100). Returns numbered text, line totals, and a continuation pointer when more remains.', {"path": parameter("Project-relative file path.")}, {"start_line": parameter("First line, starting at 1.", "integer"), "max_lines": parameter("Maximum lines to return.", "integer")})
+_add("file.read", 'Read numbered lines and record versions for later edits. Use it to inspect one file with path or up to four with paths. Example: file.read(paths=["src/app.py", "tests/test_app.py"], max_lines=80). Returns ordered batch results with per-file errors and continuation pointers. Find matches with file.search and inspect binary artifacts with artifact.read.', optional={"path": parameter("Single project-relative file path."), "paths": parameter("List of 1 to 4 project-relative file path strings. Mutually exclusive with path.", "array"), "start_line": parameter("First line for each file, starting at 1.", "integer"), "max_lines": parameter("Maximum lines per file.", "integer")})
 _add("file.edit", 'Apply a guarded text replacement or line-range edit to a file already read in this chat. Use it for focused changes and atomic batches. For a new file use file.write; for a discovery pass use file.search. Example: file.edit(path="src/app.py", old="return 1", new="return 2"). Returns changed numbered regions and best-effort syntax diagnostics; it refuses content changed since the read. Missing warnings are not validation: run the project check.', {"path": parameter("Project-relative file path.")}, {"old": parameter("Text to replace."), "new": parameter("Replacement text."), "replace_all": parameter("Replace every exact match.", "boolean"), "edits": parameter("Ordered text or line-range edits.", "array"), "start_line": parameter("First inclusive line; range mode.", "integer"), "end_line": parameter("Last inclusive line; start_line minus one inserts.", "integer")})
 _add("file.write", 'Create a project text file, or replace one after reading it or explicitly allowing overwrite. Use it for whole-file content and new parents. For a smaller change use file.edit; for immutable capture use artifact.add. Example: file.write(path="notes/todo.txt", text="Review tests\\n"). Returns path, byte count, checkpoint details and best-effort syntax diagnostics. Missing warnings are not validation: run the project check.', {"path": parameter("Project-relative file path.")})
 _V["file.write"]["required"]["text"] = parameter("UTF-8 text content.")
@@ -117,6 +117,11 @@ def select_packs(catalog) -> tuple[str, ...]:
     selected = ["core"] + [name for name in requested if name not in ("core", "desktop", "mcp")]
     if _has_row(catalog, "SELECT s.scope_key FROM execution_scopes s JOIN projects p ON s.scope_key='project:'||p.id WHERE s.profile='desktop' LIMIT 1"):
         selected.append("desktop")
+    elif hasattr(catalog, "db"):
+        from .remote_mode import get_remote_mode
+        remote_config = get_remote_mode(catalog)
+        if remote_config["enabled"] and remote_config["profile"] == "desktop":
+            selected.append("desktop")
     if "mcp" in requested and _has_row(catalog, "SELECT id FROM mcp_servers_v1 WHERE enabled=1 LIMIT 1"):
         selected.append("mcp")
     return tuple(selected)
@@ -127,6 +132,12 @@ def registration_specs(router) -> dict:
     packs = select_packs(router.catalog)
     names = [name for pack in packs for name in PACK_TOOLS[pack]]
     schemas = {name: copy.deepcopy(V2_SPECS[name]) for name in names}
+    if hasattr(router.catalog, "db"):
+        from .companion_engine import companion_agency_enabled
+        if companion_agency_enabled(router.catalog):
+            from .companion_tools import COMPANION_SPECS
+            for cname, cschema in COMPANION_SPECS.items():
+                schemas[cname] = copy.deepcopy(cschema)
     for name,schema in schemas.items():
         if name!='bridge.health':schema['optional']['run_id']=parameter('Run ID from this request Work binding. Pass it with conversation_id when chats run concurrently.')
     for name in ("shell.run", "shell.job", "task.verify"):

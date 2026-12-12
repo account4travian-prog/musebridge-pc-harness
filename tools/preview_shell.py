@@ -1,9 +1,13 @@
 """Render isolated, fictitious UI fixtures without connecting to Muse."""
 import os
-os.environ['QT_QPA_PLATFORM']='offscreen'
+import sys
+native = '--secondary-screen' in sys.argv
+if not native:
+    os.environ['QT_QPA_PLATFORM']='offscreen'
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from contextlib import contextmanager
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QApplication
 from PySide6.QtGui import QFontDatabase,QFont
 from musebridge.app import Window,Worker
@@ -39,15 +43,24 @@ def main():
         w.show_message('u','You','Can you make the workspace feel clearer and easier to use?')
         w.show_message('a','Muse','## A calmer place to work\n\nI’ve organized the workspace around your conversations and the work you’re doing.\n\n- **Workspaces** keep related conversations together.\n- **Activity** makes tool calls and results visible.\n- **Plan** keeps the goal and next steps close at hand.\n\nYou can keep reading while a reply streams in, and return to your draft when you switch chats.\n\n```python\ndef next_step(plan):\n    return plan.first_unfinished()\n```\n\nEverything is connected to the same Muse you already work with.')
         w.update_status('Connected — visual preview only')
+        if native:
+            from musebridge.display import place_on_secondary
+            w.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating)
+            place_on_secondary(w,app)
         w.show();app.processEvents();w.fit_transcript();app.processEvents()
         w.grab().save(str(output/'chat.png'))
         w.tabs.setCurrentIndex(2);app.processEvents();w.grab().save(str(output/'plan.png'))
         example=Path(directory)/'notes.md';example.write_text('Review the interface.\n',encoding='utf-8')
-        old=w.worker.router.call('file.read',{'conversation_id':c['id'],'path':'notes.md'})
+        run=w.worker.router.execution.begin_run(c['id'])
+        params={'conversation_id':c['id'],'run_id':run}
+        old=w.worker.router.call('file.read',{**params,'path':'notes.md'})
         assert old['ok'],old
-        edited=w.worker.router.call('file.edit',{'conversation_id':c['id'],'path':'notes.md','old':'Review the interface.',
+        edited=w.worker.router.call('file.edit',{**params,'path':'notes.md','old':'Review the interface.',
             'new':'Review the interface and verify the result.'})
         assert edited['ok'],edited
+        command=w.worker.router.call('shell.run',{**params,'shell':'cmd','command':'echo Fixture check passed'})
+        assert command['ok'] and command['payload']['exit_code']==0,command
+        w.worker.router.execution.state(c['id'],run,'remote_finished')
         from musebridge.changes_ui import refresh_changes
         refresh_changes(w)
         w.tabs.setCurrentIndex(3);app.processEvents();w.grab().save(str(output/'changes.png'))
@@ -59,6 +72,13 @@ def main():
         w.tabs.setCurrentIndex(7);app.processEvents();w.grab().save(str(output/'artifacts.png'))
         w.tabs.setCurrentIndex(8);app.processEvents();w.grab().save(str(output/'overview.png'))
         w.tabs.setCurrentIndex(0);w.resize(960,720);app.processEvents();w.grab().save(str(output/'compact.png'))
+        w.resize(850,600)
+        for tab, name in ((2,'plan-narrow'),(3,'review-narrow'),(6,'terminal-narrow')):
+            w.tabs.setCurrentIndex(tab);app.processEvents()
+            assert (w.width(),w.height())==(850,600), (name,w.size())
+            assert w.grab().save(str(output/(name+'.png')))
+        if native:
+            assert w.screen()!=app.primaryScreen()
     print(output)
 
 

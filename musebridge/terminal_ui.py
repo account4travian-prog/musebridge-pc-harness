@@ -107,11 +107,14 @@ def _apply_fit_resize(w):
 def build_terminal_page(w):
     page=QWidget();layout=QVBoxLayout(page);layout.setContentsMargins(28,22,28,16);layout.setSpacing(10)
     w._terminal_completions = _TerminalCompletions(w)
-    hint=QLabel('Owned interactive sessions · local VT screen. Commands run with your Windows account permissions.')
+    title=QLabel('Project terminal');title.setObjectName('panelTitle');layout.addWidget(title)
+    hint=QLabel('Commands run in the selected workspace with your Windows account permissions.')
     hint.setObjectName('subtitle');hint.setWordWrap(True);layout.addWidget(hint)
     row=QHBoxLayout();w.terminal_sessions=QComboBox();w.terminal_sessions.setAccessibleName('Owned terminal session');row.addWidget(w.terminal_sessions,1)
-    start=QPushButton('New PowerShell');start.clicked.connect(lambda:start_terminal(w));row.addWidget(start)
-    stop=QPushButton('Stop session');stop.clicked.connect(lambda:stop_terminal(w));row.addWidget(stop)
+    w.terminal_start=QPushButton('New PowerShell');w.terminal_start.setObjectName('panelAction')
+    w.terminal_start.clicked.connect(lambda:start_terminal(w));row.addWidget(w.terminal_start)
+    w.terminal_stop=QPushButton('Stop session');w.terminal_stop.setObjectName('panelAction')
+    w.terminal_stop.clicked.connect(lambda:stop_terminal(w));row.addWidget(w.terminal_stop)
     layout.addLayout(row)
     w.terminal_screen_model=TerminalScreenModel()
     w.terminal_screen=TerminalScreenWidget(w.terminal_screen_model,lambda text,rid:send_terminal(w,text,rid))
@@ -122,6 +125,7 @@ def build_terminal_page(w):
     input_row=QHBoxLayout();input_row.addWidget(w.terminal_input,1)
     send=QPushButton('Send');send.clicked.connect(lambda:send_terminal(w,w.terminal_input.text()+'\r',clear=True));input_row.addWidget(send)
     interrupt=QPushButton('Ctrl+C');interrupt.clicked.connect(lambda:send_terminal(w,'\x03'));input_row.addWidget(interrupt);layout.addLayout(input_row)
+    w.terminal_input_controls=(w.terminal_input,send,interrupt)
     size_row=QHBoxLayout();rows=QLineEdit('24');cols=QLineEdit('80');rows.setMaximumWidth(70);cols.setMaximumWidth(70)
     size_row.addWidget(QLabel('Rows'));size_row.addWidget(rows);size_row.addWidget(QLabel('Columns'));size_row.addWidget(cols)
     resize=QPushButton('Resize session');size_row.addWidget(resize)
@@ -181,6 +185,10 @@ def _read_vt(w, cid, identifier, session):
 
 def refresh_terminal(w):
     cid=w.current_id;router=w.worker.router;selected=w.terminal_sessions.currentData()
+    project=router.catalog.conversation(cid)['project_id']
+    policy=router.execution.policy(cid)
+    can_start=bool(project and policy['profile']!='read_only' and not policy['paused'])
+    w.terminal_start.setEnabled(can_start)
     sessions=router.terminals.list(cid)
     existing=[w.terminal_sessions.itemData(i) for i in range(w.terminal_sessions.count())]
     ids=[s['terminal_id'] for s in sessions]
@@ -189,10 +197,22 @@ def refresh_terminal(w):
         for session in sessions:w.terminal_sessions.addItem(session['program']+' · '+session['terminal_id'][:8],session['terminal_id'])
         index=w.terminal_sessions.findData(selected);w.terminal_sessions.setCurrentIndex(max(0,index));w.terminal_sessions.blockSignals(False)
     identifier=w.terminal_sessions.currentData()
+    session=next((s for s in sessions if s['terminal_id']==identifier),None)
+    active=bool(session and session['state'] in ('accepted','running'))
+    w.terminal_stop.setEnabled(active)
+    w.terminal_fit.setEnabled(active)
+    for control in w.terminal_input_controls:
+        control.setEnabled(active and can_start)
     if not identifier:
         w._terminal_session_key=None
+        marker=(cid,can_start)
+        if getattr(w,'_terminal_empty_marker',None)!=marker:
+            w._terminal_empty_marker=marker
+            w.terminal_notice.setText('Choose New PowerShell to start a session.' if can_start
+                else 'Attach a project workspace first.' if not project
+                else 'Enable project work to start a session.')
         w.terminal_screen_model.reset();w.terminal_screen.update();return
-    session=next(s for s in sessions if s['terminal_id']==identifier)
+    w._terminal_empty_marker=None
     w._terminal_session_size[(cid,identifier)]=(session['rows'],session['cols'])
     session_key=(cid,identifier)
     if getattr(w,'_terminal_session_key',None)!=session_key:

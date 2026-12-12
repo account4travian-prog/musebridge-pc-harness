@@ -22,7 +22,7 @@ in its captured conversation; an unrelated active goal is preserved.
 
 ## Owner check preparation
 
-Application and the Atlas options open **Owner checks**. Preparation creates a
+Application and Atlas options open **Owner checks**. Preparation creates a
 fresh disposable project and unique empty Notepad input, enables Desktop control
 only for that project, stages the desktop prompt, and opens the named file.
 Discovery verifies the Notepad process and unique document marker before moving
@@ -67,7 +67,7 @@ Original portrait/video files and the generated original are retained. This is
 an edited cutout, not a claim of byte-identical foreground extraction. The final
 prompt was:
 
-> Use case: background-extraction. Edit target: the attached Muse agent wizard-cat portrait. Remove ONLY the pale white background to genuine transparent alpha for a desktop floating companion. Preserve the exact cat identity, watercolor illustration style, whole body and pose, navy wizard hat and cloak, glasses, gold geometric emblem, staff and plumb line. Do not redesign or add any details. Keep all ears, hat tip, staff ornament, feet and dangling plumb line intact. No outline, halo, glow, ground shadow, text, panel or checkerboard. One complete character centered with small transparent padding.
+> Use case: background-extraction. Edit target: the attached the Muse agent wizard-cat portrait. Remove ONLY the pale white background to genuine transparent alpha for a desktop floating companion. Preserve the exact cat identity, watercolor illustration style, whole body and pose, navy wizard hat and cloak, glasses, gold geometric emblem, staff and plumb line. Do not redesign or add any details. Keep all ears, hat tip, staff ornament, feet and dangling plumb line intact. No outline, halo, glow, ground shadow, text, panel or checkerboard. One complete character centered with small transparent padding.
 
 ## Still pending
 

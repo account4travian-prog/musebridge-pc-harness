@@ -370,3 +370,42 @@ def test_v3_queue_migration_preserves_pending_requests(tmp_path):
         assert queue.claim('main') is None
     finally:
         catalog.close()
+
+
+def test_worker_never_sends_late_inbox_before_owner_resume(harness):
+    import json
+    from unittest.mock import AsyncMock
+    from musebridge.app import Worker
+    from musebridge.local_inbox import InboxRegistry, handle
+
+    _, catalog, router, cid, queue = harness
+    # The harness creates this conversation AFTER constructing RequestQueue.
+    assert cid not in queue.enabled and cid not in queue.held
+    run = begin(router, cid)
+    write(router, cid)
+    finish(router, cid, run)
+    registry = InboxRegistry(catalog)
+    _, secret = registry.create('Worker inbox', cid)
+    data = dict(v=1, op='submit', inbox='Worker inbox', secret=secret, key='work', text='external')
+    reply = handle(registry, queue, catalog, json.dumps(data).encode() + b'\n')
+    assert reply['ok'] and reply['delivery'] == 'held'
+
+    async def scenario():
+        ready = asyncio.Event()
+        ready.set()
+        core = SimpleNamespace(conversation_id=cid, chat_ready=lambda _: True, send=AsyncMock(),
+            run_tracker=SimpleNamespace(poll=lambda _: None, can_continue=lambda _: True),
+            session=SimpleNamespace(registered=ready))
+        signal = SimpleNamespace(emit=lambda *_: None)
+        worker = SimpleNamespace(core=core, catalog=catalog, router=router, queue=queue,
+            goal_future=None, voice_active=False, pending_sends=set(), activity=signal,
+            send_state=signal, send_visual_feedback=AsyncMock(return_value=False))
+        worker.queue_finish_check = lambda cid: Worker.queue_finish_check(worker, cid)
+        worker.queue_send_guard = lambda cid, stamp: Worker.queue_send_guard(worker, cid, stamp)
+        await Worker.drive_conversation(worker, cid)
+        core.send.assert_not_awaited()
+        assert cid in queue.held and cid not in queue.enabled
+        assert len(queue.rows(cid)) == 1 and queue.rows(cid)[0]['state'] == 'pending'
+        assert router.finish_line.summary(cid, run)['queued'] is None
+
+    asyncio.run(scenario())

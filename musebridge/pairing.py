@@ -24,6 +24,8 @@ def get_identity(store):
 
 
 def pair(store, port, sdk_token, status, stop, transport_factory=SerialTransport):
+    from .tls_win import configure_windows_tls
+    configure_windows_tls()
     if not sdk_token.startswith('mgst_') or any(c.isspace() for c in sdk_token):
         raise ValueError('Enter the SDK token from gadgets.muse.ai')
     ident = get_identity(store)

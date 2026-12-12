@@ -289,7 +289,7 @@ class ShadowGit:
         if len(data)>MAX_FILE:raise ValueError('File grew during restore: conflict')
         return data
 
-    def review(self,cid,run_id,path=None):
+    def review(self,cid,run_id,path=None,*,include_diff=True):
         """Return bounded file diffs or an explicit fallback note."""
         row=self._row(cid,run_id)
         if not row:return None
@@ -300,6 +300,11 @@ class ShadowGit:
             kind,name=raw[index:index+2]
             if path is not None and path!=name:continue
             if len(edits)>=100:break
+            edit={'path':name,'run_id':run_id,'source':'shadow_git','restored':False,
+                  'change_kind':{'A':'created','D':'deleted'}.get(kind,'modified')}
+            if not include_diff:
+                edits.append(edit)
+                continue
             before=self._blob(row,row['start_tree'],name)
             after=self._blob(row,row['end_tree'],name)
             if b'\0' in (before or b'')+(after or b''):diff='Binary file change'
@@ -307,8 +312,7 @@ class ShadowGit:
                 (after or b'').decode('utf-8','replace').splitlines(True),fromfile='a/'+name,tofile='b/'+name))[:5000]
             try:restored=self._current(self._target(row['root'],name))==before
             except (OSError,ValueError):restored=False
-            edits.append({'path':name,'run_id':run_id,'source':'shadow_git','restored':restored,
-                          'change_kind':{'A':'created','D':'deleted'}.get(kind,'modified'),'diff':diff})
+            edits.append({**edit,'restored':restored,'diff':diff})
         return {'run_id':run_id,'edits':edits,'count':len(edits),'path':path,
                 'truncated':path is None and len(raw)>202,'note':row['note']}
 

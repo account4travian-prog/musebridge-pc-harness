@@ -40,7 +40,7 @@ build-backend = "setuptools.build_meta"
 include = ["musebridge*"]
 
 [tool.setuptools.package-data]
-musebridge = ["assets/*.ico", "assets/atlas/*.md", "assets/atlas/*.png", "assets/atlas/stills/*.webp", "assets/atlas/animations/*.mp4", "assets/atlas/animations-darkmode/*.mp4"]
+musebridge = ["assets/*.ico", "assets/atlas/*.md", "assets/atlas/*.png", "assets/atlas/stills/*.webp", "assets/atlas/animations/*.mp4", "assets/atlas/animations-darkmode/*.mp4", "modern_ui/assets/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

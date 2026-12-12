@@ -9,6 +9,9 @@ from .file_reads import FileReadStore
 from .workspace import Workspace, MAX_WRITE_BYTES
 from .workspace_text import FileTextError
 
+MAX_READ_PATHS = 4
+READ_RESULT_BUDGET = 20_000
+
 
 class FileTools:
     """Bind observed versions to a chat while sharing guarded workspace access."""
@@ -32,14 +35,14 @@ class FileTools:
         """Route one file operation and convert known prepublication denials."""
         workspace = self.workspace(cid)
         try:
-            if name in ('file.read','file.edit','file.write'):
+            if name == 'file.read':
+                return self.read(workspace, cid, params)
+            if name in ('file.edit', 'file.write'):
                 # All downstream receipts, checkpoints and hook filters use
                 # one project-relative identity, including legacy absolute
                 # paths that the workspace guard permits inside this root.
-                target=self._target(workspace,params.get('path'),write=name!='file.read')
+                target=self._target(workspace,params.get('path'),write=True)
                 params={**params,'path':target.relative_to(workspace.root).as_posix()}
-            if name == 'file.read':
-                return self.read(workspace, cid, params)
             if name == 'file.edit':
                 return self.edit(workspace, cid, params, run_id,execution_guard)
             if name == 'file.write':
@@ -79,17 +82,45 @@ class FileTools:
         """Show numbered text and remember exactly the byte version observed."""
         if 'offset' in params or 'length' in params:
             raise FileTextError('bad_arguments', 'file.read now uses start_line and max_lines. Read with start_line=1, max_lines=400.')
-        path = params['path']
-        self._target(workspace, path)
+        if ('path' in params) == ('paths' in params):
+            raise FileTextError('bad_arguments', 'Pass exactly one of path or paths.')
         start_line = params.get('start_line', 1)
         if type(start_line) is not int or not 1 <= start_line <= 2**31-1:
             raise FileTextError('bad_arguments', 'start_line must be a positive 32-bit line number.')
-        path_info = self._path_info(workspace.resolve(path).relative_to(workspace.root).as_posix())
-        budget = 20000 - len(json.dumps(path_info, ensure_ascii=True).encode()) - 512
-        result, sha = workspace.text_page(path, start_line, params.get('max_lines', 400), budget=budget)
+        max_lines = params.get('max_lines', 400)
+        if 'path' in params:
+            return self._read_page(workspace, cid, params['path'], start_line, max_lines, READ_RESULT_BUDGET)
+        paths = params['paths']
+        if (not isinstance(paths, list) or not 1 <= len(paths) <= MAX_READ_PATHS
+                or any(not isinstance(path, str) or not path.strip() or len(path) > 1000 for path in paths)):
+            raise FileTextError('bad_arguments', 'paths must contain 1..4 nonempty file paths up to 1000 characters each.')
+        if type(max_lines) is not int or not 1 <= max_lines <= 400:
+            raise FileTextError('bad_arguments', 'Batch max_lines must be an integer from 1 to 400.')
+        return {'items': [self._read_batch_item(workspace, cid, path, start_line, max_lines,
+                                               READ_RESULT_BUDGET // len(paths), index)
+                          for index, path in enumerate(paths, 1)]}
+
+    def _read_page(self, workspace, cid, path, start_line, max_lines, budget):
+        target = self._target(workspace, path)
+        path = target.relative_to(workspace.root).as_posix()
+        path_info = self._path_info(path)
+        budget -= len(json.dumps(path_info, ensure_ascii=True).encode()) + 512
+        result, sha = workspace.text_page(path, start_line, max_lines, budget=budget)
         if sha is not None:
             self.reads.remember(cid, workspace, path, sha)
         return {**path_info, **result}
+
+    def _read_batch_item(self, workspace, cid, path, start_line, max_lines, budget, index):
+        try:
+            item = self._read_page(workspace, cid, path, start_line, max_lines, budget)
+        except FileTextError as error:
+            return {'index': index, 'ok': False, 'error': {'code': error.code, 'message': str(error)}}
+        except FileNotFoundError:
+            return {'index': index, 'ok': False, 'error': {'code': 'not_found', 'message': 'File does not exist.'}}
+        except (OSError, ValueError):
+            return {'index': index, 'ok': False, 'error': {'code': 'file_unavailable',
+                                                           'message': 'Could not read this project file.'}}
+        return {'index': index, 'ok': True, **item}
 
     def _expect(self, workspace, cid, path, current, params, *, allow_overwrite=False):
         observed = self.reads.get(cid, workspace, path)

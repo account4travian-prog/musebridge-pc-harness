@@ -135,7 +135,8 @@ def test_scope_chooser_attaches_existing_workspace_to_same_side_chat(tmp_path,mo
         assert window.worker.catalog.context(original_id)["plan"]=="same-chat plan"
         bound_menu=window.workspace_menu()
         labels=[action.text() for action in bound_menu.actions() if not action.isSeparator()]
-        assert labels==["Open Folder","Attach existing workspace…","Create workspace from folder…"]
+        assert labels==["Open Folder","Copy workspace path","Open Terminal","Open run review","Git review…",
+                        "Create isolated worktree…","Attach existing workspace…","Create workspace from folder…"]
         bound_menu.close()
     finally:
         window.close()

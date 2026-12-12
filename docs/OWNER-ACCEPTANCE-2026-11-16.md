@@ -1,5 +1,14 @@
 # Owner checks - ready to run November 16, 2026
 
+November 17 follow-up. Muse entered the exact desktop sentence and exposed a
+Save As modal guard defect. The guard was corrected and the original unsaved
+Notepad and Save As dialog were preserved. A later the Muse agent continuation was
+acknowledged, then the control stream reset before any desktop tool ran.
+Its outcome is marked unknown and the expected file was absent at read-back.
+The original draft remains staged. Inspect and reconcile the unknown run before
+resending or preparing a fresh independent fixture. [Latest result](../evidence/nonvoice-acceptance-2026-11-17.md)
+and [modal diagnosis](../evidence/MB-37c-notepad-modal-guard.md).
+
 This is the current hands-on guide. It replaces the manual folder/setup steps
 in the [November 14 walkthrough](OWNER-ACCEPTANCE-2026-11-14.md). The owner is now
 available for the real checks; availability does not count as acceptance.
@@ -18,6 +27,9 @@ reopened; the current session is already ready. **Open check folder** opens its
 files, including START-HERE.md and any recorded observations.
 
 ## Confirm the current skill
+
+The November 17 read-only VM check reported stored version 1. The Teach dialog
+offers version 2. [Non-voice checks](../evidence/nonvoice-acceptance-2026-11-17.md).
 
 Use **Teach skill v2...** in Owner checks. Send the previewed skill-saving
 request once. Wait for Muse to confirm saving version 2, then reopen the dialog

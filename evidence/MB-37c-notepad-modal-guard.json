@@ -1,0 +1,145 @@
+{
+  "date": "2026-11-17",
+  "work_id": "MB-37c",
+  "base_commit": "6d176a2",
+  "issue": "Actions on Save As controls compared the foreground with the disabled Notepad owner HWND.",
+  "correction": "Resolve the selected control native root and validate its same-process Win32 owner chain; recheck binding before effects; observe one UIA focus request for up to one second.",
+  "expected_text": "MuseBridge desktop acceptance 44b39f66.",
+  "owner_report": "Muse typed exact document text; Save As actions refused; output absent.",
+  "native_diagnosis": {
+    "same_notepad_process": true,
+    "modal_native_root_differs_from_uia_owner": true,
+    "modal_win32_owner_matches_requested_window": true,
+    "document_characters": 39
+  },
+  "live_initial": {
+    "production_tools": true,
+    "remote_muse_turn": false,
+    "file_written_by": "Notepad Save As only",
+    "actions": [
+      {
+        "tool": "desktop.snapshot",
+        "document_exact": true,
+        "save_as_open": true,
+        "native_owner_window": 13242654
+      }
+    ],
+    "owner_acceptance_certified": false,
+    "passed": false,
+    "error_type": "OSError",
+    "error": "focus action did not activate the expected target window"
+  },
+  "live_guarded_retry": {
+    "production_tools": true,
+    "remote_muse_turn": false,
+    "file_written_by": "Notepad Save As only",
+    "actions": [
+      {
+        "tool": "desktop.snapshot",
+        "document_exact": true,
+        "save_as_open": true,
+        "native_owner_window": 13242654
+      },
+      {
+        "tool": "desktop.act",
+        "action": "focus",
+        "attempt": 1,
+        "result": "succeeded"
+      },
+      {
+        "tool": "desktop.act",
+        "action": "set_text",
+        "attempt": 1,
+        "result": "refused",
+        "reason": "user activity was detected within the last 2 seconds; action refused"
+      },
+      {
+        "tool": "desktop.act",
+        "action": "set_text",
+        "attempt": 2,
+        "result": "refused",
+        "reason": "target is not foreground; request an explicit focus action first"
+      }
+    ],
+    "owner_acceptance_certified": false,
+    "passed": false,
+    "error_type": "DesktopActionRefused",
+    "error": "target is not foreground; request an explicit focus action first"
+  },
+  "foreground_after_retry": {
+    "application": "Firefox",
+    "class_name": "MozillaWindowClass",
+    "matches_save_dialog": false
+  },
+  "output_exists": false,
+  "owner_acceptance_certified": false,
+  "validation": {
+    "initial_focused": {
+      "passed": 62,
+      "failed": 1,
+      "reason": "New test expected a narrow exception subclass; existing locked-session dispatch uses ValueError. Test expectation corrected without changing lock handling."
+    },
+    "modal_focused": {
+      "passed": 64
+    },
+    "final_focused": {
+      "passed": 66,
+      "duration_s": 11.5
+    },
+    "intermediate_full": {
+      "passed": 751,
+      "skipped": 5,
+      "duration_s": 363.01,
+      "scope": "Before focus confirmation follow-up"
+    },
+    "final_full": {
+      "state": "passed",
+      "passed": 753,
+      "skipped": 5,
+      "failed": 0,
+      "duration_s": 350.6,
+      "junit_sha256": "795f34f6da10033a8ba6b1ecb28d2a58bd7b796b3c4e5cdc246ac2f6cbdc26be",
+      "skips": [
+        {
+          "test": "tests.test_checkpoints.test_restore_refuses_changed_symlink_target",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        },
+        {
+          "test": "tests.test_git_tools.test_path_escape_private_git_and_link_escape_are_refused",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        },
+        {
+          "test": "tests.test_tasks.test_verification_rejects_wrong_project_root_and_bad_file_hash",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        },
+        {
+          "test": "tests.test_workspace.test_resolve_rejects_symlink_escape_when_supported",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        },
+        {
+          "test": "tests.test_workspace_index.test_private_dirs_and_symlink_are_not_traversed",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        }
+      ]
+    }
+  },
+  "reload": {
+    "saved_pairing_reused": true,
+    "notepad_process_preserved": true,
+    "original_input_not_reopened": true,
+    "connected_ui_observed": true,
+    "continuation_staged": true,
+    "continuation_sent": false
+  },
+  "files_sha256": {
+    "musebridge/desktop.py": "1fbfb9062df11fbd6a8e132d285964c6879ab27ed52a8dc414a15282ca143c47",
+    "musebridge/desktop_refs.py": "101b6c005265508eb04b3521aebbfae0c26eda9e603525b30517cbe9d207972a",
+    "tests/test_desktop_modal.py": "e26019a5edda415763c2d57d142aa43e041fb66ea012fd7be3c26fd2372a66fc"
+  },
+  "preserved_state_after_validation": {
+    "prepared_notepad_window_count": 1,
+    "output_exists": false,
+    "exact_unsaved_document_visible": true,
+    "save_as_still_open": true
+  }
+}

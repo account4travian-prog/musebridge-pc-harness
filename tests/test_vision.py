@@ -101,6 +101,27 @@ def test_vision_is_default_off_project_scoped_and_receipt_contains_no_pixels(tmp
         router.close(); catalog.close()
 
 
+def test_visual_grant_persists_across_restart(tmp_path):
+    _, catalog, _, cid, router, _ = setup(tmp_path)
+    try:
+        window = {"window_handle": 123, "process_id": 456, "title": "Editor"}
+        router.vision.configure(cid, True, browser=False, window=window, max_steps=4)
+        assert catalog.rows("SELECT scope,browser,max_steps FROM visual_grants_v1") == [
+            {"scope": router.execution.scope(cid), "browser": 0, "max_steps": 4}]
+        reopened = VisionService(catalog, router.execution, router.artifacts)
+        state = reopened.status(cid)
+        assert state["enabled"] is True
+        assert state["browser"] is False
+        assert state["max_steps"] == 4
+        assert state["window"]["window_handle"] == 123
+        assert state["window"]["process_id"] == 456
+        reopened.configure(cid, False)
+        assert catalog.rows("SELECT scope FROM visual_grants_v1") == []
+        assert VisionService(catalog, router.execution, router.artifacts).status(cid)["enabled"] is False
+    finally:
+        router.close(); catalog.close()
+
+
 def test_visual_chain_stops_at_six_images(tmp_path):
     _, catalog, _, cid, router, capture = setup(tmp_path)
     try:

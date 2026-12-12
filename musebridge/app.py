@@ -25,6 +25,11 @@ class Worker(QObject):
     send_state = Signal(str,bool)
     manual_ack = Signal(str,str)
     send_error = Signal(str,str)
+    avatar_synced = Signal(dict)
+    remote_chats_synced = Signal(list)
+    sync_error = Signal(str)
+    voice_levels = Signal(float, float, bool)
+    companion_command = Signal(str, dict)
     def __init__(self,store=None):
         super().__init__()
         self.store = store or Store()
@@ -33,6 +38,7 @@ class Worker(QObject):
         self.attachments=Attachments(self.catalog)
         from .tooling import ToolRouter
         self.router = ToolRouter(self.catalog,self.store.directory,self.activity.emit)
+        self.router.on_companion_command = self.companion_command.emit
         self.conversation_id = 'main'
         self.loop = asyncio.new_event_loop()
         self.thread = threading.Thread(target=self.loop.run_forever, daemon=True)
@@ -52,6 +58,8 @@ class Worker(QObject):
             lambda cid,text:self.activity.emit(text) if cid == self.conversation_id else None)
         from .request_queue import RequestQueue
         self.queue=RequestQueue(self.catalog)
+        from .local_inbox import InboxRegistry
+        self.inboxes=InboxRegistry(self.catalog)
         self.queue_future=asyncio.run_coroutine_threadsafe(self.drive_queue(),self.loop)
 
     async def drive_queue(self):
@@ -86,6 +94,40 @@ class Worker(QObject):
             return
         ready=(core.chat_ready(cid) if hasattr(core,'chat_ready') else
                core.conversation_id==cid and (not core._remote_exists or bool(core.session and core.session.chat_subscribed.is_set())))
+        from . import auto_run
+        policy=auto_run.settings(self.catalog,cid)
+        if policy and cid in self.queue.enabled and self.queue.has_pending(cid):
+            action,reason=auto_run.decide(self.catalog,cid,policy)
+            if action!='resume':
+                self.queue.hold(cid)
+                return
+            if not ready:
+                waiting=getattr(self,'auto_run_waiting',None)
+                if waiting is None:
+                    waiting=self.auto_run_waiting={}
+                import time
+                previous=waiting.get(cid)
+                if previous and time.monotonic()-previous[1]<5:
+                    return
+                try:
+                    if not getattr(core,'parallel_enabled',False):
+                        raise ConnectionError('Parallel chat connection is not ready')
+                    await core.live_chats.ensure(cid)
+                    ready=core.chat_ready(cid)
+                    if not ready:
+                        raise ConnectionError('Chat subscription is not ready')
+                    waiting.pop(cid,None)
+                except Exception as exc:
+                    reason=str(exc) or type(exc).__name__
+                    if not previous or previous[0]!=reason:
+                        self.catalog.event(cid,'auto_run.waiting',{'reason':reason})
+                        self.activity.emit('Auto-run waiting: '+reason)
+                    waiting[cid]=(reason,time.monotonic())
+                    return
+                policy=auto_run.settings(self.catalog,cid)
+                if not policy or auto_run.decide(self.catalog,cid,policy)[0]!='resume':
+                    self.queue.hold(cid)
+                    return
         goal=getattr(self,'goal',None)
         goal_busy=(self.goal_future and not self.goal_future.done() and getattr(goal,'_active_cid',None) in (None,cid))
         if core and core.run_tracker:core.run_tracker.poll(cid)
@@ -134,6 +176,11 @@ class Worker(QObject):
 
     def queue_send_guard(self,cid,generation):
         """Recheck queue holds after asynchronous header preparation, before network send."""
+        from . import auto_run
+        catalog=self.router.catalog
+        policy=auto_run.settings(catalog,cid)
+        if policy and auto_run.decide(catalog,cid,policy)[0]!='resume':
+            raise ValueError('Auto-run policy held before sending')
         if (cid not in self.queue.enabled or cid in self.queue.held or self.router.paused
                 or self.voice_active or self.router.execution.generation!=generation
                 or self.router.catalog.conversation(cid)['archived']):
@@ -176,6 +223,17 @@ class Worker(QObject):
         self.pair_stop.set()
         if self.core:
             self.loop.call_soon_threadsafe(self.core.stop.set)
+
+    def reconnect(self):
+        """Disconnect cleanly if connected, then start a fresh session so updated tool packs register."""
+        existing=self.future
+        self.disconnect()
+        if existing and not existing.done():
+            def after(_f):
+                self.connect()
+            existing.add_done_callback(after)
+        else:
+            self.connect()
 
     def send(self, text, image=None, *, artifact_ids=None,preserve_composer=False,conversation_id=None):
         if not self.core:
@@ -220,6 +278,7 @@ class Worker(QObject):
         self.end_voice()
         asyncio.run_coroutine_threadsafe(self.goal.stop(),self.loop)
         self.router.paused=True
+        self.companion_command.emit('stop',{})
         asyncio.run_coroutine_threadsafe(asyncio.to_thread(self.router.stop_all),self.loop)
         for conversation in self.catalog.conversations(include_archived=True):
             if conversation['goal_state'] == 'active':
@@ -236,13 +295,16 @@ class Worker(QObject):
         if self.voice_active or (self.voice_future and not self.voice_future.done()):return False
         from .voice import VoiceController,VoicePreflightError
         cid=conversation_id or self.conversation_id
-        self.voice=VoiceController(self.core,self.activity.emit,conversation_id=cid)
+        self.voice=VoiceController(self.core,self.activity.emit,conversation_id=cid,on_level=self.voice_levels.emit)
         async def call():
             self.voice_active=True
+            self.voice_levels.emit(0.0,0.0,True)
             try:
                 if getattr(self.goal,'_active_cid',None) in (None,cid):await self.goal.stop()
                 return await self.voice.run()
-            finally:self.voice_active=False
+            finally:
+                self.voice_active=False
+                self.voice_levels.emit(0.0,0.0,False)
         self.voice_future=asyncio.run_coroutine_threadsafe(call(),self.loop)
         def ended(f):
             if not f.cancelled() and f.exception():
@@ -260,6 +322,94 @@ class Worker(QObject):
 
     def interrupt_voice(self):
         if self.voice:asyncio.run_coroutine_threadsafe(self.voice.interrupt(),self.loop)
+
+    def live_chat_ids(self):
+        """Return currently subscribed/active conversation IDs on the live session."""
+        core=self.core
+        if not core or not getattr(core,'parallel_enabled',False):return ()
+        return tuple(cid for cid in core.live_chats.states if cid!='main' and core.live_chats.ready(cid))
+
+    def sync_avatar(self):
+        """Fetch Atlas's latest avatar assets from the paired VM into store/atlas-synced."""
+        core=self.core
+        if not core or not core.session or not core.session.registered.is_set():
+            self.activity.emit('Connect to Muse before syncing Atlas avatar.')
+            return False
+        session=core.session
+        async def run():
+            from .avatar_sync import sync_atlas_avatar
+            return await sync_atlas_avatar(session,self.store.directory)
+        future=asyncio.run_coroutine_threadsafe(run(),self.loop)
+        def done(f):
+            if f.cancelled():return
+            exc=f.exception()
+            if exc:
+                msg='Avatar sync failed: '+str(exc)
+                self.activity.emit(msg);self.sync_error.emit(msg)
+            else:
+                result=f.result()
+                self.catalog.preference('atlas_use_synced',True)
+                self.catalog.preference('atlas_custom','')
+                self.activity.emit(f"Synced Atlas avatar ({len(result.get('files',[]))} files via {result.get('source','vm')}).")
+                self.avatar_synced.emit(result)
+        future.add_done_callback(done)
+        return True
+
+    def link_remote_chat(self,session_id,title=None,project_id=None,*,pull_history=True):
+        """Attach an Android/mobile side-chat by session_id and optionally sync recent history."""
+        from .remote_sync import attach_remote_conversation,sync_chat_history
+        attached=attach_remote_conversation(self.catalog,session_id,title=title,project_id=project_id)
+        cid=attached['id']
+        core=self.core
+        if pull_history and core and core.session and core.session.registered.is_set():
+            session=core.session
+            async def pull():
+                if getattr(core,'parallel_enabled',False):
+                    try:await core.live_chats.ensure(cid)
+                    except Exception:pass
+                count=await sync_chat_history(session,self.catalog,cid)
+                return count
+            future=asyncio.run_coroutine_threadsafe(pull(),self.loop)
+            def done(f):
+                if f.cancelled():return
+                exc=f.exception()
+                if exc:
+                    self.activity.emit('Linked side-chat, but history pull failed: '+str(exc))
+                else:
+                    self.activity.emit(f"Linked side-chat ({f.result()} messages synced).")
+                self.remote_chats_synced.emit([attached])
+            future.add_done_callback(done)
+        else:
+            self.remote_chats_synced.emit([attached])
+        return attached
+
+    def sync_remote_chats(self):
+        """Discover external Android/mobile side-chats from the VM manifest and pull history."""
+        core=self.core
+        if not core or not core.session or not core.session.registered.is_set():
+            self.activity.emit('Connect to Muse before syncing remote side-chats.')
+            return False
+        session=core.session
+        async def run():
+            from .remote_sync import discover_remote_chats,sync_chat_history
+            chats=await discover_remote_chats(session,self.catalog)
+            for chat in chats:
+                try:await sync_chat_history(session,self.catalog,chat['id'])
+                except Exception:pass
+            return chats
+        future=asyncio.run_coroutine_threadsafe(run(),self.loop)
+        def done(f):
+            if f.cancelled():return
+            exc=f.exception()
+            if exc:
+                msg='Remote side-chat sync failed: '+str(exc)
+                self.activity.emit(msg);self.sync_error.emit(msg)
+            else:
+                chats=f.result()
+                self.activity.emit(f"Synced {len(chats)} remote side-chat(s)." if chats else 'No remote side-chats listed on VM yet.')
+                self.remote_chats_synced.emit(chats)
+        future.add_done_callback(done)
+        return True
 
     async def goal_send(self,cid,prompt):
         if self.router.paused or not self.core:
@@ -332,6 +482,7 @@ class Worker(QObject):
         self.pair_thread.start()
 
     def close(self):
+        self.inboxes.close_listener()
         self.router.paused=True
         self.terminal_executor.shutdown(wait=True,cancel_futures=True)
         self.end_voice()
@@ -378,22 +529,53 @@ class Window(ChatPresentation,ShellActions,QMainWindow):
         self.worker.conversation_message.connect(self.on_conversation_message)
         self.worker.send_state.connect(lambda cid,pending:self.send.setEnabled(not pending) if cid==self.current_id else None)
         self.worker.manual_ack.connect(self.confirm_manual_draft)
+        self.worker.avatar_synced.connect(lambda _res:self.companion.apply_appearance() if hasattr(self,'companion') else None)
+        self.worker.remote_chats_synced.connect(self.on_remote_chats_synced)
         self.input.textChanged.connect(lambda:self.draft_timer.start())
         self.goal_editor.textChanged.connect(self.mark_plan_dirty)
         self.goal_state.currentTextChanged.connect(self.mark_plan_dirty)
         self.plan_editor.textChanged.connect(self.mark_plan_dirty)
         self.refresh_conversations()
         self.conversations.currentIndexChanged.connect(self.switch_conversation)
-        self.load_conversation();self.update_status('Offline')
+        self.load_conversation();self.update_status('Offline');self.refresh_remote_mode()
         geometry=self.worker.catalog.preference('window_geometry')
         if geometry:
             try:self.restoreGeometry(bytes.fromhex(geometry))
             except ValueError:pass
         sizes=self.worker.catalog.preference('splitter_sizes')
-        if sizes:self.splitter.setSizes(sizes)
+        if isinstance(sizes,list) and len(sizes) in (2,3):
+            if len(sizes)==2 and self.splitter.count()==3:
+                sizes=sizes+[300]
+            self.splitter.setSizes(sizes)
         self.sidebar.setVisible(not self.worker.catalog.preference('sidebar_hidden',default=False))
+        inspector_open=bool(self.worker.catalog.preference('inspector_open',default=False))
+        if hasattr(self,'inspector'):
+            self.inspector.setVisible(inspector_open)
+            if hasattr(self,'inspector_action'):self.inspector_action.setChecked(inspector_open)
+        self.apply_theme(self.worker.catalog.preference('ui_theme',default='light'),persist=False)
         from .companion import AtlasCompanion
         self.companion=AtlasCompanion(self)
+
+    def apply_theme(self,theme='light',*,persist=True):
+        """Apply light or dark stylesheet across the shell, diff viewer, and transcript."""
+        chosen='dark' if theme=='dark' else 'light'
+        self.ui_theme=chosen
+        from .presentation import build_style
+        self.setStyleSheet(build_style(chosen))
+        if hasattr(self,'diff_highlighter'):
+            self.diff_highlighter.set_dark(chosen=='dark')
+        if hasattr(self,'dark_mode_action'):
+            self.dark_mode_action.blockSignals(True)
+            self.dark_mode_action.setChecked(chosen=='dark')
+            self.dark_mode_action.blockSignals(False)
+        if persist:
+            self.worker.catalog.preference('ui_theme',chosen)
+        if hasattr(self,'chat'):
+            self.render_messages()
+
+    def toggle_theme(self):
+        next_theme='light' if getattr(self,'ui_theme','light')=='dark' else 'dark'
+        self.apply_theme(next_theme)
 
     def side_conversation(self,preferred=None):
         rows=[c for c in self.worker.catalog.conversations() if c['id']!='main']
@@ -460,6 +642,12 @@ class Window(ChatPresentation,ShellActions,QMainWindow):
         if cid == self.current_id:
             self.show_message(identifier,role,text)
 
+    def on_remote_chats_synced(self,chats):
+        self.refresh_conversations()
+        if len(chats)==1 and chats[0].get('id'):
+            self.open_conversation(chats[0]['id'])
+        self.refresh_activity()
+
     def new_project(self):
         root=QFileDialog.getExistingDirectory(self,'Choose project folder')
         if not root:return
@@ -507,6 +695,11 @@ class Window(ChatPresentation,ShellActions,QMainWindow):
 
     def submit(self):
         text = self.input.toPlainText()
+        from .command_palette import execute_slash_command
+        if execute_slash_command(self, text):
+            self.input.clear()
+            self.save_draft()
+            return
         if text.strip() or self.pending_image is not None or self.worker.router.artifacts.drafts(self.current_id):
             if self.current_id in self.worker.pending_sends:return
             c=self.worker.catalog.conversation(self.current_id)
@@ -519,6 +712,7 @@ class Window(ChatPresentation,ShellActions,QMainWindow):
 
     def resizeEvent(self,event):
         super().resizeEvent(event)
+        self.refresh_compact_layout()
         if hasattr(self,'chat'):self.fit_transcript()
 
     def pair_dialog(self):
@@ -546,7 +740,7 @@ class Window(ChatPresentation,ShellActions,QMainWindow):
             event.ignore();return
         if hasattr(self,'companion') and not self.companion.panel.save_draft():
             self.companion.open_chat();event.ignore();return
-        self.draft_timer.stop();self.activity_timer.stop()
+        self.draft_timer.stop();self.activity_timer.stop();self.stop_transcript_refresh()
         self.terminal_resize_timer.stop()
         self.desktop_notifier.close()
         if hasattr(self,'companion'):self.companion.shutdown()
@@ -573,7 +767,14 @@ def main():
             if request_activation(directory):return 0
         return 2  # Never register the same device identity twice.
     app.setStyle('Fusion')
-    window = Window()
+    if '--classic-ui' in sys.argv:
+        window = Window()
+    else:
+        try:
+            from .modern_ui.window import ModernWindow
+            window = ModernWindow()
+        except ImportError:
+            window = Window()
     if '--secondary-screen' in sys.argv:
         from .display import place_on_secondary
         window.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
@@ -593,10 +794,33 @@ def main():
     from .activation import install_activation
     try:
         window.activation_server = install_activation(window,directory,show_existing)
+        from .local_inbox import install_local_inbox
+        window.worker.inbox_server = install_local_inbox(window,directory,window.worker.inboxes,
+            window.worker.queue,window.worker.catalog,window.worker.activity.emit)
+        # MB-45..47 business profiles (CardAssistant plan module 14): auto-run chats, check-ins, local page panel.
+        from .auto_run import install_auto_run
+        from .check_ins import install_check_ins
+        from .page_panel import build_panel
+        window.auto_run_timer = install_auto_run(window, window.worker)
+        window.check_in_timer = install_check_ins(window, window.worker)
+        try:
+            window.business_pages = build_panel(window, window.worker.catalog)
+        except ImportError:
+            window.business_pages = None
+        if window.business_pages is not None and not getattr(window, 'is_modern_ui', False):
+            window.menuBar().addAction('Business pages').triggered.connect(window.business_pages.show)
     except (RuntimeError,OSError):
         window.worker.close()
         return 4
-    window.show()
+    try:
+        from .atlas_ipc import install_atlas_ipc
+        window.atlas_server = install_atlas_ipc(
+            window,directory,catalog=window.worker.catalog,queue=window.worker.queue)
+    except (RuntimeError,OSError):
+        pass
+    # --minimized: start in the taskbar (used when no secondary display is attached).
+    if '--minimized' in sys.argv:window.showMinimized()
+    else:window.show()
     if '--owner-checks' in sys.argv:
         from .acceptance_ui import show_owner_checks
         QTimer.singleShot(700,lambda:show_owner_checks(window,prepare=True))

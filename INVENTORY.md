@@ -29,7 +29,7 @@ _Note: per the owner's 2026-11-10 correction, the agent seats above are backgrou
 
 ### Current Muse agent→PC route (the lag being fixed)
 
-VM → egress proxy (HTTP CONNECT) → the VPN → SSH (session 0) → scheduled task `the UIA helper task` → UIA helper in session 1 → result file → separate pull back.
+VM → egress proxy (HTTP CONNECT) → VPN → SSH (session 0) → scheduled task `AtlasUIAProbe` → UIA helper in session 1 → result file → separate pull back.
 Measured 2026-11-10: idle check ~5.5 s; trivial SSH command ~3 s; full UIA action 5–15 s.
 
 ## Phones (the owner's, currently unused)

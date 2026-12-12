@@ -62,7 +62,7 @@ def test_every_schema_has_optional_conversation_id_and_description_template():
 def test_required_parameter_names_and_types_match_contract():
     expected = {
         "bridge.context": {}, "shell.run": {"command": "string"}, "shell.job": {},
-        "file.read": {"path": "string"}, "file.edit": {"path": "string"},
+        "file.read": {}, "file.edit": {"path": "string"},
         "file.write": {"path": "string", "text": "string"}, "file.list": {},
         "file.search": {"pattern": "string"}, "plan.update": {}, "task.set": {"tasks": "array"},
         "task.verify": {"task_id": "string"}, "project.note": {"kind": "string", "text": "string"},
@@ -79,6 +79,8 @@ def test_required_parameter_names_and_types_match_contract():
         "mcp.list": {}, "mcp.call": {"server_id": "string", "tool_name": "string", "arguments": "object"},
     }
     assert set(expected) == set(V2_SPECS)
+    assert V2_SPECS["file.read"]["optional"]["path"]["type"] == "string"
+    assert V2_SPECS["file.read"]["optional"]["paths"]["type"] == "array"
     for name, fields in expected.items():
         required = V2_SPECS[name]["required"]
         assert set(required) == set(fields), name

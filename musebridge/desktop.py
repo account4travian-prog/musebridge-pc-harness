@@ -228,6 +228,20 @@ def _is_window(hwnd: int) -> bool:
     return bool(user32.IsWindow(ctypes.c_void_p(hwnd)))
 
 
+def _root_hwnd(hwnd: int) -> int:
+    user32 = ctypes.WinDLL('user32', use_last_error=True)
+    user32.GetAncestor.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    user32.GetAncestor.restype = ctypes.c_void_p
+    return int(user32.GetAncestor(hwnd, 2) or 0)  # GA_ROOT, not GA_ROOTOWNER
+
+
+def _owner_hwnd(hwnd: int) -> int:
+    user32 = ctypes.WinDLL('user32', use_last_error=True)
+    user32.GetWindow.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+    user32.GetWindow.restype = ctypes.c_void_p
+    return int(user32.GetWindow(hwnd, 4) or 0)  # GW_OWNER
+
+
 def _capture_dimensions(width: int, height: int) -> int:
     """Validate target-window dimensions and return the bounded DIB byte size."""
     if (type(width) is not int or type(height) is not int or width <= 0 or height <= 0
@@ -664,6 +678,70 @@ class DesktopTools:
         node = matches[0]
         return node["selector"], wrappers[node["selector"]], node
 
+    def _action_window(self, hwnd, pid, control):
+        """Bind a selected UIA control to its native window, including owned dialogs.
+
+        A dialog can be nested in its owner's UIA tree while having a different
+        foreground HWND. Same-process windows without an owner chain are refused.
+        Coordinates keep their original window binding.
+        """
+        if not _is_window(hwnd) or _window_pid(hwnd) != pid:
+            raise DesktopActionRefused('target window process changed or is no longer valid')
+        if control is None:
+            return hwnd
+        current = control
+        for _ in range(32):
+            native = int(getattr(current, 'handle', 0) or 0)
+            if native:
+                if not _is_window(native) or _window_pid(native) != pid:
+                    raise DesktopActionRefused('selected control belongs to a different process or is no longer valid')
+                if native == hwnd:
+                    return hwnd
+                target = _root_hwnd(native)
+                candidate = target
+                seen = set()
+                for _ in range(32):
+                    if not candidate or candidate in seen:
+                        break
+                    seen.add(candidate)
+                    if not _is_window(candidate) or _window_pid(candidate) != pid:
+                        break
+                    if candidate == hwnd:
+                        return target
+                    candidate = _owner_hwnd(candidate)
+                raise DesktopActionRefused('selected control is outside this window and its owned dialogs')
+            parent = getattr(current, 'parent', None)
+            current = parent() if callable(parent) else None
+            if current is None:
+                break
+        raise DesktopActionRefused('cannot identify the selected control native window')
+
+    def _guard_control(self, hwnd, pid, control, action, foreground_before, expected_target):
+        if self._action_window(hwnd, pid, control) != expected_target:
+            raise DesktopActionRefused('selected control window changed during action preparation')
+        self._guard_mutation(expected_target, pid, action, foreground_before)
+
+    def _focus_control(self, hwnd, pid, control, target, guard=None):
+        control.set_focus()
+        # UIA SetFocus may return before Windows activates the native window.
+        # Observe the one requested effect; never repeat input or force activation.
+        deadline = time.monotonic() + 1.0
+        try:
+            while True:
+                if guard:
+                    guard()
+                if self._action_window(hwnd, pid, control) != target:
+                    raise OSError('selected control window changed while confirming focus')
+                if _foreground_hwnd() == target:
+                    return
+                if time.monotonic() >= deadline:
+                    raise OSError('focus action did not activate the expected target window')
+                time.sleep(.025)
+        except Exception as exc:
+            if hasattr(exc, 'no_effect'):
+                exc.no_effect = False
+            raise
+
     def _guard_mutation(self, hwnd: int, pid: int, action: str, foreground_before: int) -> None:
         session_id, unlocked = _session_state()
         if session_id == 0 or not unlocked:
@@ -676,6 +754,8 @@ class DesktopTools:
             raise DesktopActionRefused("user activity was detected within the last 2 seconds; action refused")
         if not _is_window(hwnd):
             raise DesktopActionRefused("target window is no longer valid")
+        if _window_pid(hwnd) != pid:
+            raise DesktopActionRefused('target window process changed; action refused')
         foreground_now = _foreground_hwnd()
         if foreground_now != foreground_before:
             raise DesktopActionRefused("foreground window changed during action preparation; action refused")
@@ -691,12 +771,11 @@ class DesktopTools:
             raise ValueError("selected control is hidden or disabled")
         if action == "set_text" and node["control_type"] != "Edit":
             raise ValueError("set_text is supported only for UIA Edit controls")
+        target = self._action_window(hwnd, pid, control)
         foreground_before = _foreground_hwnd()
-        self._guard_mutation(hwnd, pid, action, foreground_before)
+        self._guard_control(hwnd, pid, control, action, foreground_before, target)
         if action == "focus":
-            control.set_focus()
-            if _foreground_hwnd() != hwnd:
-                raise OSError("focus action did not activate the expected target window")
+            self._focus_control(hwnd, pid, control, target, params.get('_guard'))
             verified = True
         elif action == "invoke":
             control.invoke()

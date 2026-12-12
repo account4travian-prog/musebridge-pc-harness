@@ -123,13 +123,14 @@ class DesktopRefs:
         elif 'x' not in params:
             _,control,node=self.tools._select_control(window,params)
         if node is not None and (not node['visible'] or not node['enabled']):raise ValueError('Selected control is hidden or disabled')
+        target=self.tools._action_window(hwnd,pid,control)
         foreground=self.tools._foreground()
         before_windows={item['window_handle'] for item in self.tools._process_windows(pid)}
         lock=getattr(self.tools,'execution_lock',None)
         import contextlib
         with lock if lock is not None else contextlib.nullcontext():
             guard()
-            self.tools._guard_mutation(hwnd,pid,action,foreground)
+            self.tools._guard_control(hwnd,pid,control,action,foreground,target)
             if control is None:
                 x,y=params['x'],params['y']
                 rect=self.tools._window_rect(hwnd,window)
@@ -144,13 +145,14 @@ class DesktopRefs:
                     except Exception as exc:
                         if type(exc).__name__!='NoPatternInterfaceError':raise
                         guard()
-                        self.tools._guard_mutation(hwnd,pid,action,foreground)
+                        self.tools._guard_control(hwnd,pid,control,action,foreground,target)
                         control.click_input()
                 else:
                     guard()
-                    self.tools._guard_mutation(hwnd,pid,action,foreground)
+                    self.tools._guard_control(hwnd,pid,control,action,foreground,target)
                     control.click_input()
-            elif action=='focus':control.set_focus()
+            elif action=='focus':
+                self.tools._focus_control(hwnd,pid,control,target,guard)
             elif action=='set_text':
                 if node['control_type']!='Edit':raise ValueError('set_text is supported only for Edit controls')
                 control.set_edit_text(params['text'])
@@ -170,7 +172,7 @@ class DesktopRefs:
                 control.set_focus()
                 try:
                     guard()
-                    self.tools._guard_mutation(hwnd,pid,action,foreground)
+                    self.tools._guard_control(hwnd,pid,control,action,foreground,target)
                 except Exception as exc:
                     # Focusing a control already had an effect, even if keys were refused.
                     if hasattr(exc,'no_effect'):exc.no_effect=False

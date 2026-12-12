@@ -1,0 +1,11 @@
+default_speaker: <Speaker Speakers (Razer USB Sound Card) (2 channels)>
+speakers:
+ - <Speaker Speakers (Razer USB Sound Card) (2 channels)>
+ - <Speaker 100027813 (NVIDIA High Definition Audio) (2 channels)>
+ - <Speaker E1SW2418M (NVIDIA High Definition Audio) (2 channels)>
+default_microphone: <Microphone Microphone (Razer USB Sound Card) (2 channels)>
+microphones (incl loopback):
+ - <Loopback Speakers (Razer USB Sound Card) (2 channels)> loopback= True
+ - <Loopback 100027813 (NVIDIA High Definition Audio) (2 channels)> loopback= True
+ - <Loopback E1SW2418M (NVIDIA High Definition Audio) (2 channels)> loopback= True
+ - <Microphone Microphone (Razer USB Sound Card) (2 channels)> loopback= False

@@ -51,9 +51,7 @@ class ShellTools:
                                               timeout_s=timeout, shell=params.get('shell', 'powershell'))
             if run_id:
                 self.router.finish_line.watch_check(cid, run_id, snapshot['job_id'])
-            with self.router.catalog.lock, self.router.catalog.db:
-                self.router.catalog.db.execute('INSERT OR IGNORE INTO job_links VALUES(?,?)',
-                                                (snapshot['job_id'], cid))
+            self.router.link_job(cid,snapshot['job_id'],run_id)
         if not background:
             self._wait(snapshot['job_id'], min(timeout, self.inline_cap_s))
         return self._result(snapshot['job_id'])

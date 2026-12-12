@@ -1,0 +1,18 @@
+{
+  "speaker": "Speakers (Razer USB Sound Card)",
+  "started_local": "2026-12-01T06:26:56.321115-06:00",
+  "ended_local": "2026-12-01T06:26:59.586963-06:00",
+  "duration_s": 3.25,
+  "samplerate": 48000,
+  "channels": 2,
+  "peak": 0.38071,
+  "rms": 0.050042,
+  "per_second_rms": [
+    0.032537,
+    0.054782,
+    0.057594,
+    0.055206
+  ],
+  "approx_silent_seconds_under_-50dbfs": 0,
+  "wav": "test3.wav"
+}

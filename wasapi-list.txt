@@ -1,0 +1,3 @@
+[in#0 @ 000001ae9bd60cc0] Unknown input format: 'wasapi'
+Error opening input file dummy.
+Error opening input files: Invalid argument

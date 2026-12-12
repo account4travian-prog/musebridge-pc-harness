@@ -1,0 +1,453 @@
+{
+  "base_commit": "6d176a2",
+  "started_utc": "2026-11-17T03:43:39.333742+00:00",
+  "finished_utc": "2026-11-17T03:46:38.575368+00:00",
+  "elapsed_s": 179.24,
+  "transport": "real current-user Windows named pipe -> RequestQueue -> Worker -> saved Muse identity",
+  "owner_requested": true,
+  "send_attempts": 1,
+  "conversation_id": "<id-1>",
+  "admission": {
+    "ok": true,
+    "id": "<id-2>",
+    "state": "pending",
+    "duplicate": false,
+    "delivery": "held"
+  },
+  "held_before_resume": true,
+  "final_queue_status": {
+    "ok": true,
+    "id": "<id-2>",
+    "state": "acknowledged"
+  },
+  "remote_turn_completed": true,
+  "test_inbox_revoked": true,
+  "saved_identity_released": true,
+  "note": "Real Muse agent PC development trial; disposable checkout, existing identity, no mocks in live transport. Test stdin CLI itself separately used a disposable offline pipe.",
+  "prompt": "the owner asked for a real multistep MuseBridge development trial with the Muse agent assisting on this PC. Work only through this MuseBridge Work binding and its assigned isolated project. Do not use other devices, personal memory or external services. Do not install, pair, commit, push, change permissions, access credentials or edit the original checkout. Use project file tools and shell.run as needed. The pre-existing project interpreter may be EXECUTED at $HARNESS_ROOT\\.venv\\Scripts\\python.exe; it is the only allowed access outside this isolated project, and must not be modified. Use PowerShell commands, not bash heredocs.\n\nTask: improve musebridge/inbox_client.py so its submit CLI supports --text-file - to read a request from piped standard input. This removes the temporary question-file step for local automation using the newly added MB-38 inbox.\n\n1. Inspect the current client, its tests, and the Local inbox instructions in RUNNING.md. Make a short plan using plan.update.\n2. Implement stdin support. Accept UTF-8 bytes, with an optional leading UTF-8 BOM, preserving non-ASCII text and newlines. Bound the stdin read: accept at most 60000 UTF-8 content bytes (excluding an optional BOM), reject oversized or invalid UTF-8 with exit code 1 and the existing safe generic CLI error, without calling the pipe or printing the input/secret. Ordinary file paths and status must keep working. Status must not read stdin. Keep the client copyable with stdlib only. Update --text-file help.\n3. Add meaningful tests for piped Unicode, BOM, exactly the size boundary, oversized bounded reads, invalid UTF-8, unchanged file behavior and no stdin reads for status. Use mocked pipe calls so tests send no requests. Update RUNNING.md with a usable Windows stdin example and encoding note. Limit source changes to musebridge/inbox_client.py, tests/test_inbox_client.py and RUNNING.md.\n4. Run the client tests with the existing interpreter, inspect any failures, fix your changes and rerun as necessary. Also run tests/test_local_inbox.py, tests/test_local_inbox_pipe.py, tests/test_request_queue.py and tests/test_activation.py. For commands returning a running job, use shell.job to wait for its actual exit code.\n5. Review your final diff. Write ATLAS-DEV-REPORT.md in this isolated project recording the problem, changes, exact test commands and observed results, failures and remaining limits. Do not claim tests passed without their result. Mark your plan complete only if verified. Reply with a brief factual handoff.\n\nYou have a 12-minute trial budget. If blocked, explain the actual blocker and leave a truthful report. Do not replay or send further inbox requests yourself.\n",
+  "messages": [
+    {
+      "conversation_id": "<id-1>",
+      "id": "<id-3>",
+      "role": "You",
+      "text": "[Local inbox: Dev trial stdin] \nthe owner asked for a real multistep MuseBridge development trial with the Muse agent assisting on this PC. Work only through this MuseBridge Work binding and its assigned isolated project. Do not use other devices, personal memory or external services. Do not install, pair, commit, push, change permissions, access credentials or edit the original checkout. Use project file tools and shell.run as needed. The pre-existing project interpreter may be EXECUTED at $HARNESS_ROOT\\.venv\\Scripts\\python.exe; it is the only allowed access outside this isolated project, and must not be modified. Use PowerShell commands, not bash heredocs.\n\nTask: improve musebridge/inbox_client.py so its submit CLI supports --text-file - to read a request from piped standard input. This removes the temporary question-file step for local automation using the newly added MB-38 inbox.\n\n1. Inspect the current client, its tests, and the Local inbox instructions in RUNNING.md. Make a short plan using plan.update.\n2. Implement stdin support. Accept UTF-8 bytes, with an optional leading UTF-8 BOM, preserving non-ASCII text and newlines. Bound the stdin read: accept at most 60000 UTF-8 content bytes (excluding an optional BOM), reject oversized or invalid UTF-8 with exit code 1 and the existing safe generic CLI error, without calling the pipe or printing the input/secret. Ordinary file paths and status must keep working. Status must not read stdin. Keep the client copyable with stdlib only. Update --text-file help.\n3. Add meaningful tests for piped Unicode, BOM, exactly the size boundary, oversized bounded reads, invalid UTF-8, unchanged file behavior and no stdin reads for status. Use mocked pipe calls so tests send no requests. Update RUNNING.md with a usable Windows stdin example and encoding note. Limit source changes to musebridge/inbox_client.py, tests/test_inbox_client.py and RUNNING.md.\n4. Run the client tests with the existing interpreter, inspect any failures, fix your changes and rerun as necessary. Also run tests/test_local_inbox.py, tests/test_local_inbox_pipe.py, tests/test_request_queue.py and tests/test_activation.py. For commands returning a running job, use shell.job to wait for its actual exit code.\n5. Review your final diff. Write ATLAS-DEV-REPORT.md in this isolated project recording the problem, changes, exact test commands and observed results, failures and remaining limits. Do not claim tests passed without their result. Mark your plan complete only if verified. Reply with a brief factual handoff.\n\nYou have a 12-minute trial budget. If blocked, explain the actual blocker and leave a truthful report. Do not replay or send further inbox requests yourself.\n",
+      "created": 1794887025.6283736
+    },
+    {
+      "conversation_id": "<id-1>",
+      "id": "assistant-msg-<id-4>",
+      "role": "Muse",
+      "text": "Done \u2014 verified in the isolated MuseBridge project.\n\n**Implemented:** `musebridge/inbox_client.py` now supports `--text-file -`: a single bounded stdin read (max 60004 bytes read; 60000 UTF-8 content bytes allowed, optional BOM stripped and excluded from the limit), strict UTF-8 decoding preserving non-ASCII/newlines, oversized or invalid input \u2192 exit 1 with the existing generic error, no pipe call and no input/secret printed. Ordinary file paths are unchanged, `status` never reads stdin, help text updated, stdlib only.\n\n**Tests/docs:** Added 7 mocked-pipe tests in `tests/test_inbox_client.py` (Unicode, BOM, exact 60000 boundary including BOM+60000, oversized bounded read, invalid UTF-8, unchanged file behavior, status no-stdin) and a Windows PowerShell stdin example + encoding note in `RUNNING.md`. Diff review confirmed changes only in those three allowed files.\n\n**Observed results** (using `$HARNESS_ROOT\\.venv\\Scripts\\python.exe`):\n- `pytest -q tests/test_inbox_client.py` \u2014 exit 0, **17 passed**\n- `pytest -q tests/test_local_inbox.py tests/test_local_inbox_pipe.py tests/test_request_queue.py tests/test_activation.py` \u2014 exit 0, **110 passed**\n\nNo failures, no commits/installs/live inbox requests. Full details are in `ATLAS-DEV-REPORT.md` in the project, and the plan is marked complete.",
+      "created": 1794887192.9257348
+    }
+  ],
+  "tool_calls": [
+    {
+      "id": "<id-5>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "bridge.context",
+      "effect": "read",
+      "state": "succeeded",
+      "created": 1794887062.8584778,
+      "finished": 1794887063.852522,
+      "error_code": null,
+      "result_bytes": 2394,
+      "error_message": null
+    },
+    {
+      "id": "<id-7>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.read",
+      "effect": "read",
+      "state": "succeeded",
+      "created": 1794887070.0280116,
+      "finished": 1794887070.1003282,
+      "error_code": null,
+      "result_bytes": 10918,
+      "error_message": null
+    },
+    {
+      "id": "<id-8>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.read",
+      "effect": "read",
+      "state": "succeeded",
+      "created": 1794887070.0328891,
+      "finished": 1794887070.0901918,
+      "error_code": null,
+      "result_bytes": 8706,
+      "error_message": null
+    },
+    {
+      "id": "<id-9>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.read",
+      "effect": "read",
+      "state": "succeeded",
+      "created": 1794887070.0387824,
+      "finished": 1794887070.0956488,
+      "error_code": null,
+      "result_bytes": 19298,
+      "error_message": null
+    },
+    {
+      "id": "<id-10>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "plan.update",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887086.5213847,
+      "finished": 1794887086.7000563,
+      "error_code": null,
+      "result_bytes": 1029,
+      "error_message": null
+    },
+    {
+      "id": "<id-11>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.edit",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887089.264747,
+      "finished": 1794887089.3534482,
+      "error_code": null,
+      "result_bytes": 508,
+      "error_message": null
+    },
+    {
+      "id": "<id-12>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.edit",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887096.3812659,
+      "finished": 1794887096.4689438,
+      "error_code": null,
+      "result_bytes": 1602,
+      "error_message": null
+    },
+    {
+      "id": "<id-13>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.edit",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887099.1368985,
+      "finished": 1794887099.2217472,
+      "error_code": null,
+      "result_bytes": 811,
+      "error_message": null
+    },
+    {
+      "id": "<id-14>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.edit",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887101.5014918,
+      "finished": 1794887101.5848906,
+      "error_code": null,
+      "result_bytes": 1111,
+      "error_message": null
+    },
+    {
+      "id": "<id-15>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.read",
+      "effect": "read",
+      "state": "succeeded",
+      "created": 1794887112.7252576,
+      "finished": 1794887112.7477102,
+      "error_code": null,
+      "result_bytes": 762,
+      "error_message": null
+    },
+    {
+      "id": "<id-16>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.edit",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887115.3465116,
+      "finished": 1794887115.4217987,
+      "error_code": null,
+      "result_bytes": 455,
+      "error_message": null
+    },
+    {
+      "id": "<id-17>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.edit",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887124.159403,
+      "finished": 1794887124.2330768,
+      "error_code": null,
+      "result_bytes": 5611,
+      "error_message": null
+    },
+    {
+      "id": "<id-18>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.edit",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887129.151165,
+      "finished": 1794887129.2255876,
+      "error_code": null,
+      "result_bytes": 1640,
+      "error_message": null
+    },
+    {
+      "id": "<id-19>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "shell.run",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887138.8460627,
+      "finished": 1794887140.2999263,
+      "error_code": null,
+      "result_bytes": 307,
+      "error_message": null
+    },
+    {
+      "id": "<id-20>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "shell.run",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887142.8725793,
+      "finished": 1794887166.1435452,
+      "error_code": null,
+      "result_bytes": 391,
+      "error_message": null
+    },
+    {
+      "id": "<id-21>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "change.review",
+      "effect": "read",
+      "state": "succeeded",
+      "created": 1794887174.2165086,
+      "finished": 1794887174.3194544,
+      "error_code": null,
+      "result_bytes": 11840,
+      "error_message": null
+    },
+    {
+      "id": "<id-22>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "file.write",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887189.162635,
+      "finished": 1794887189.2317226,
+      "error_code": null,
+      "result_bytes": 130,
+      "error_message": null
+    },
+    {
+      "id": "<id-23>",
+      "run_id": "<id-6>",
+      "conversation_id": "<id-1>",
+      "tool": "plan.update",
+      "effect": "project_write",
+      "state": "succeeded",
+      "created": 1794887191.6965883,
+      "finished": 1794887191.7148206,
+      "error_code": null,
+      "result_bytes": 1084,
+      "error_message": null
+    }
+  ],
+  "tool_counts": {
+    "bridge.context": 1,
+    "file.read": 4,
+    "plan.update": 2,
+    "file.edit": 7,
+    "shell.run": 2,
+    "change.review": 1,
+    "file.write": 1
+  },
+  "jobs": [
+    {
+      "job_id": "<id-24>",
+      "state": "succeeded",
+      "exit_code": 0,
+      "output": ".................                                                        [100%]\r\n17 passed in 0.23s\r\n",
+      "started": 1794887138.8750894,
+      "finished": 1794887140.2969155,
+      "command": {
+        "shell": "powershell",
+        "argv": [
+          "& '$HARNESS_ROOT\\.venv\\Scripts\\python.exe' -m pytest -q tests/test_inbox_client.py"
+        ]
+      }
+    },
+    {
+      "job_id": "<id-25>",
+      "state": "succeeded",
+      "exit_code": 0,
+      "output": "........................................................................ [ 65%]\r\n......................................                                   [100%]\r\n110 passed in 22.10s\r\n",
+      "started": 1794887142.8945432,
+      "finished": 1794887166.1426613,
+      "command": {
+        "shell": "powershell",
+        "argv": [
+          "& '$HARNESS_ROOT\\.venv\\Scripts\\python.exe' -m pytest -q tests/test_local_inbox.py tests/test_local_inbox_pipe.py tests/test_request_queue.py tests/test_activation.py"
+        ]
+      }
+    }
+  ],
+  "event_counts": {
+    "queue.added": 1,
+    "run.started": 1,
+    "send.context": 1,
+    "run.acknowledged": 1,
+    "queue.acknowledged": 1,
+    "tool.accepted": 18,
+    "tool.started": 18,
+    "tool.result": 18,
+    "plan.updated": 2,
+    "run.remote_finished": 1
+  },
+  "independent_behavior_checks": {
+    "passed": true,
+    "count": 11
+  },
+  "independent_targeted_pytest": {
+    "passed": true,
+    "count": 127,
+    "duration_s": 23.23
+  },
+  "real_cli_pipe_check": {
+    "passed": true,
+    "cases": [
+      {
+        "case": "Real CLI UTF-8/BOM/newline pipe admission",
+        "passed": true
+      },
+      {
+        "case": "Idempotent duplicate keeps original queue row",
+        "passed": true
+      },
+      {
+        "case": "oversized rejected before pipe admission",
+        "passed": true
+      },
+      {
+        "case": "invalid UTF-8 rejected before pipe admission",
+        "passed": true
+      },
+      {
+        "case": "Status and duplicates preserve queue hold",
+        "passed": true
+      }
+    ],
+    "real_pipe": true,
+    "real_cli_process": true,
+    "live_muse": false,
+    "profile": "disposable temporary offline catalog"
+  },
+  "maximum_image_handler": {
+    "duration_ms": 39.487,
+    "encoded_bytes": 2097152,
+    "decoded_pixels": 40000000,
+    "pytest": "1 passed in 16.78s",
+    "thread": "QApplication GUI thread; disposable test catalog"
+  },
+  "full_suite": {
+    "first_run": {
+      "passed": 734,
+      "failed": 1,
+      "skipped": 5,
+      "duration_s": 345.76,
+      "failure": "test_slow_client_is_closed_at_five_seconds_without_reply: measured 3.8985637 seconds from a late test stopwatch, despite deadline beginning at server acceptance"
+    },
+    "correction": "Codex anchored timing to the accepted connection deadline; no production timeout or behavior changed.",
+    "focused_after_correction": {
+      "passed": 18,
+      "duration_s": 7.17
+    },
+    "final_run": {
+      "state": "passed",
+      "passed": 735,
+      "failed": 0,
+      "skipped": 5,
+      "duration_s": 347.85,
+      "junit_sha256": "acbe818d177fc9abdc7accdd051696aaa5626742cff656120865be502c9251b6",
+      "junit_tests": "740",
+      "skip_details": [
+        {
+          "test": "tests.test_checkpoints.test_restore_refuses_changed_symlink_target",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        },
+        {
+          "test": "tests.test_git_tools.test_path_escape_private_git_and_link_escape_are_refused",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        },
+        {
+          "test": "tests.test_tasks.test_verification_rejects_wrong_project_root_and_bad_file_hash",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        },
+        {
+          "test": "tests.test_workspace.test_resolve_rejects_symlink_escape_when_supported",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        },
+        {
+          "test": "tests.test_workspace_index.test_private_dirs_and_symlink_are_not_traversed",
+          "reason": "Windows symlink creation unavailable; required privilege is not held."
+        }
+      ]
+    },
+    "timing_anchor_reproduction": {
+      "server_accept_to_close_s": 5.017,
+      "late_stopwatch_to_close_s": 3.767,
+      "unrelated_work_s": 1.25,
+      "closed": true,
+      "no_reply": true,
+      "no_queue_rows": true
+    }
+  },
+  "reviewed_changes": {
+    "atlas_source_files": [
+      "musebridge/inbox_client.py",
+      "tests/test_inbox_client.py",
+      "RUNNING.md"
+    ],
+    "codex_followup": "PowerShell UTF-8 documentation correction and server-acceptance timing-test anchor; no production pipe timeout change.",
+    "main_files_sha256": {
+      "musebridge/inbox_client.py": "84a0af9bf82e929ad2416ccbb795cc5286254fd1461125848ee99e73526d054e",
+      "tests/test_inbox_client.py": "80a9ace5ef676758bad6b4003d3e632f4d6397ab55f3ea49e053909984a06eeb",
+      "tests/test_local_inbox_pipe.py": "0e2dac900335a8f0814b83c6a4cdfa82791130d77c4200f76b8e211e99823fb9",
+      "RUNNING.md": "646d83775729b7fec2c682523d88c53b6ddeeac6281e284ace034b5e5c27a455"
+    },
+    "isolated_report_sha256": "63a7ecbacf7a36c2d504a22fed6f039974e57bd5996f20d218d98cdc6247bf9e"
+  },
+  "native_ui_review": {
+    "connected_after_restart": true,
+    "queue_local_inbox_opens": true,
+    "empty_state_and_disabled_secret_actions_observed": true,
+    "companion_visible": true,
+    "new_grant_created": false,
+    "owner_checks_restored": true,
+    "all_populated_states_reviewed": false
+  }
+}

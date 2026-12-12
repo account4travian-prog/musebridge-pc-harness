@@ -16,7 +16,7 @@ The "dev-agent layer" table below is therefore **demoted to background inventory
 
 ### Where the lag and layers actually are (measured tonight, 2026-11-10)
 
-The current PC route is: the Muse agent's VM → egress proxy (HTTP CONNECT) → the VPN → SSH (session 0) → scheduled-task pickup → helper in session 1 → result written to a file → separate pull back. Every single PC action pays the whole stack before doing any work:
+The current PC route is: the Muse agent's VM → egress proxy (HTTP CONNECT) → VPN → SSH (session 0) → scheduled-task pickup → helper in session 1 → result written to a file → separate pull back. Every single PC action pays the whole stack before doing any work:
 - A read-only idle check: **~5.5 s**
 - A simple version inventory over SSH: **~3 s**
 - A full UIA action (set/send/read): **5–15 s**, plus pull/verify round trips on top
@@ -31,7 +31,7 @@ The avenues below remain the four ways to get that connection established (pairi
 
 ### Zero-build feel improvement available today (not in the original four)
 
-Install muse.ai as a **browser app** (Edge/Chrome "install as app"): own window, own taskbar icon, no browser chrome. The connection is then PC-browser → Muse directly — no layers on the Muse agent's side — so message lag is just the service's own response time. It is still a web UI, but it removes the "website among tabs" feel and is the honest baseline the native build has to beat.
+Install muse.ai as a **browser app** (Edge/Chrome "install as app"): own window, own taskbar icon, no browser chrome. The connection is then PC-browser → Muse directly — zero Muse agent-side layers — so message lag is just the service's own response time. It is still a web UI, but it removes the "website among tabs" feel and is the honest baseline the native build has to beat.
 
 ### The end-state build, if the avenues prove out
 
@@ -83,7 +83,7 @@ Deliverable discipline (already the house pattern): the seat's deliverable is a 
 
 **Custom dev commands to add once paired:** `dev.claude` / `dev.dsh` wrappers (write task to a file, run the seat headless, return the result-file path + test summary), `dev.status` (git status + last test run). The implementation agent stays on the GUI/UIA route (see dev layer table).
 
-**Cost/effort:** ~$15 + one pairing session. The build on the Muse agent's side: half a day including the kernel/firmware contingencies. **Risk:** the musegadget-over-WSL pairing step itself (untested link) — everything else has a proven fix.
+**Cost/effort:** ~$15 + one pairing session. The Muse agent-side build: half a day including the kernel/firmware contingencies. **Risk:** the musegadget-over-WSL pairing step itself (untested link) — everything else has a proven fix.
 
 ---
 
@@ -141,7 +141,7 @@ Add-on BLE modules (HM-10 class) are a **dead end**: they expose a fixed vendor 
 
 ## Avenue 4 — No pairing at all: modernise the harness we already run
 
-**Idea:** Skip Muse device pairing entirely. The Muse agent already reaches the PC (SSH in session 0 + a UIA bridge into the interactive session) and already runs the implementation agent and DSH there under the owner's rules. This avenue turns that ad-hoc route into the proper dev harness, and adds one standard tool: **Windows-MCP** (open-source, MIT — a Python MCP server exposing Windows UIA/Win32 primitives: click, type, launch, window state, screenshots, PowerShell — any-LLM, ~0.2–0.5 s per action).
+**Idea:** Skip Muse device pairing entirely. The Muse agent already reaches the PC (VPN SSH in session 0 + a UIA bridge into the interactive session) and already runs the implementation agent and DSH there under the owner's rules. This avenue turns that ad-hoc route into the proper dev harness, and adds one standard tool: **Windows-MCP** (open-source, MIT — a Python MCP server exposing Windows UIA/Win32 primitives: click, type, launch, window state, screenshots, PowerShell — any-LLM, ~0.2–0.5 s per action).
 
 **Game plan**
 1. **The Muse agent:** trial Windows-MCP on the PC in a throwaway folder (PC Python is 3.14.6; the project asks 3.13+ — compatibility is step one's explicit check, with a `uv`-managed 3.13 venv as the fallback). Compare it head-to-head against the current pc-uia bridge on the standard the implementation agent run; keep whichever wins per task class, retire nothing until the comparison is written down.
@@ -153,7 +153,7 @@ Add-on BLE modules (HM-10 class) are a **dead end**: they expose a fixed vendor 
 3. **The owner's part:** none for steps 1–2, beyond the standing per-run approvals his PC rules already require. His message-from-PC need is already covered by the desktop shortcut to muse.ai placed 2026-11-10 (VERIFIED) — this avenue is about the Muse agent working *on* the PC, and the owner directs it from phone or the PC browser tab.
 4. **Optional later:** a Cua-style disposable Windows VM for risky/autonomous runs, so experiments can't touch the owner's real desktop (Windows 11 Home lacks Hyper-V — VirtualBox/VMware route; disk budget applies). Park until a real need appears.
 
-**Cost/effort:** $0. On the Muse agent's side: the Windows-MCP trial is an afternoon; the seat wrappers are small (the patterns all exist). **Risk:** lowest of all avenues — every component is already running in some form. **Limit:** the PC never becomes a paired Muse *device* (no `musegadget chat` terminal, no device entry in the app) — the owner talks to the Muse agent through the normal app/web, exactly as now.
+**Cost/effort:** $0. The Muse agent-side: the Windows-MCP trial is an afternoon; the seat wrappers are small (the patterns all exist). **Risk:** lowest of all avenues — every component is already running in some form. **Limit:** the PC never becomes a paired Muse *device* (no `musegadget chat` terminal, no device entry in the app) — the owner talks to the Muse agent through the normal app/web, exactly as now.
 
 ---
 

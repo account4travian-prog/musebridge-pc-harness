@@ -169,6 +169,19 @@ class JobManager:
             query='SELECT job_id,state FROM jobs WHERE job_id IN ('+','.join('?' for _ in identifiers)+')'
             return {row[0]:row[1] for row in self._db.execute(query,identifiers)}
 
+    def review_summaries(self, job_ids):
+        """Return small display fields in the caller's established job order."""
+        identifiers = list(job_ids)
+        if not identifiers:
+            return []
+        with self._lock:
+            columns = ('job_id', 'state', 'exit_code', 'output_total')
+            placeholders = ','.join('?' for _ in identifiers)
+            rows = self._db.execute(f'SELECT {",".join(columns)} FROM jobs WHERE job_id IN ({placeholders})',
+                                    identifiers)
+            mapped = {row[0]: dict(zip(columns, row)) for row in rows}
+        return [mapped[job_id] for job_id in identifiers if job_id in mapped]
+
     def finished_summary(self):
         """Notification metadata only, never process output or arguments."""
         with self._lock:

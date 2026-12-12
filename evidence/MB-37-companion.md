@@ -1,4 +1,4 @@
-# MB-37 floating the Muse agent companion - November 15, 2026
+# MB-37 floating Muse agent companion - November 15, 2026
 
 Authority: [upgrade plan](../HARNESS-UPGRADE-PLAN.md#mb-37-floating-the-claude-agent-companion).
 Candidate remains 0.8.0; this is new local work after the frozen 0de011c runtime.

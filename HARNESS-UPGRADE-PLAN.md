@@ -1,6 +1,6 @@
-# MuseBridge harness upgrade plan (MB-24 to MB-37)
+# MuseBridge harness upgrade plan (MB-24 to MB-43)
 
-Written 2026-11-12 by a planning model for **the implementation agent**, at the owner's request. The owner asked for
+Written 2026-11-12 by a planning model for **The implementation agent**, at the owner's request. The owner asked for
 decisions and a plan, not implementation: nothing under `musebridge/` was changed while writing it.
 
 This file is the detailed backlog for everything after 0.6.0. [MASTERPLAN.md](MASTERPLAN.md) stays
@@ -676,6 +676,96 @@ and real disposable Notepad/voice session are prepared; results remain owner wor
 Main voice and automatic continuation remain refused/unattributed. Existing
 MB-24..36 frozen evidence and open 1.0 gates retain their scope.
 
+2026-11-17 owner follow-up: the actual Notepad typing worked, but Save As exposed
+a modal foreground binding defect. MB-37c corrects it and focus confirmation;
+the live retry stopped on legitimate activity/foreground guards and remains
+unaccepted. [Evidence and prepared continuation](evidence/MB-37c-notepad-modal-guard.md).
+
+### MB-38 Local inbox
+
+Opt-in, secret-authorized current-user pipe admission to a dedicated conversation's
+existing queue. Pipe requests cannot resume held delivery. The settled decisions,
+wire format, limits and test command are in [the MB-38 plan](docs/MB-38-LOCAL-INBOX.md).
+Implementation and verification limits are recorded in [the evidence](evidence/MB-38-local-inbox.md).
+The [live the Muse agent development trial](evidence/MB-38-atlas-dev-trial.md) verifies real
+pipe-to-queue-to-Muse delivery and adds bounded UTF-8 stdin input to the client CLI.
+
+### MB-39 Workspace responsiveness and controls
+
+The November 17 pass makes Queue and Stop Work visible in the dedicated-chat
+workspace, adds queue and run state to navigation, and provides a direct route
+from All work to each dedicated queue. Chat batches cumulative reply updates
+and reuses unchanged Markdown. The polling fixture used 52 SQL statements
+before the change and one afterward. A live, scoped Muse agent review independently
+identified both hot paths. [Current review and evidence](evidence/MB-39-workspace-review.md).
+
+### MB-40 Run review and readable plans
+
+- Extend Changes with a run selector that defaults to the newest meaningful
+  run and preserves an explicit selection. Read the selected run's direct
+  edits, shadow diff, linked verification and command jobs. Keep remote turn,
+  local process exit and current-revision verification separate.
+- Add Open review to All work for its selected dedicated conversation.
+  Link Plans to the same review and show a readable Markdown checklist while
+  retaining the source editor and saved goal.
+- Check two dedicated fixture conversations with overlapping runs, distinct
+  diffs, a failed command in one and a verified edit in the other. Check
+  previous-run selection, empty and interrupted runs, stale verification after
+  another edit, and the existing restore conflict protections.
+
+### MB-41 Bounded multi-file reads and live measurements
+
+- First send an isolated Muse agent task that requires exact facts from three files.
+  Record admission, acknowledged send, first tool, finish, calls, failures,
+  result bytes, and exact-answer correctness.
+- If that task makes repeated reads, add an optional bounded multi-path mode to
+  file.read. Retain single-file arguments and receipts, use the same scope
+  checks per file, and return individual errors with bounded results. Re-run
+  the matched task in a fresh dedicated conversation with the new mode.
+- Check missing and escaping paths, size and count limits, partial results,
+  deterministic result order, and safe edits after a batch read. Record local
+  and live metrics with sample size. Keep earlier frozen evaluations intact.
+
+### MB-42 Project setup and visual consistency
+
+- Add a direct isolated-worktree entry point from the project scope control.
+  Reuse Git's existing journal and bind the new conversation. Keep the source
+  conversation's draft and checkout intact. Expose the exact worktree scope
+  in the header and composer.
+- Make Terminal and Git review reachable from the same project workflow.
+  Apply the MB-39 visual styling to review and plan surfaces, use differentiated
+  diff lines, clear empty states, and keyboard-accessible controls.
+- Verify an offline Git repository from dirty source checkout to isolated
+  conversation, command, changed file and review. Check restart with a held
+  queue and inspect native sizing from 850 by 600 up to the secondary display.
+
+### MB-43 Integration and acceptance
+
+- Reuse the existing pytest suite and disposable Qt previews. Run targeted
+  checks after each change, the final full suite, a live Muse agent fixture, and a
+  native Windows smoke check with the saved pairing. Log exact results,
+  failed attempts, skips and artifacts in one dated receipt.
+- Assign the Muse agent isolated implementation or review slices with an exact work
+  product and independent verification. The controller records transitions,
+  keeps one identity and revokes temporary grants. A lost acknowledgement
+  requires reconciliation before any further send in that trial.
+- Keep physical Notepad, microphone, Teach v2 and day-use evidence in the
+  current owner walkthrough. Candidate and release verdict follow the existing
+  owner acceptance and frozen evaluation rules.
+
+### MB-44 to MB-48 Business profiles (CardAssistant, the owner 2026-11-19)
+
+MuseBridge gains five general features; nothing in them knows about cards or eBay. Built as new modules with one-line hooks
+so the uncommitted MB-39..43 working tree is not disturbed.
+
+| Item | Feature | Done when |
+|---|---|---|
+| MB-44 (MB-P1) | `python -m musebridge.profiles install|update|remove <manifest.json>` (GUI closed: takes the profile lock): project, pinned conversations, stdio tool server and per-tool grants from the manifest; repeatable; remove deletes only what the profile made | installing twice changes nothing; remove leaves everything else |
+| MB-45 (MB-P2) | Auto-run conversations: owner-enabled per conversation (stored preference); not held at start-up, so inbox requests run without Resume; profile caps per hour and day; held again after 3 failed or unknown runs in a row, or at a cap, with an event saying why | a queued inbox request is answered with no click; the 4th failure in a row stays held |
+| MB-46 (MB-P3) | Page panel: a local page (127.0.0.1 or localhost only) beside a conversation, from the profile's `panels` | a profile page opens beside the Business chat; any other host is refused |
+| MB-47 (MB-P4) | Check-ins: the profile's schedule queues one capped notice into a conversation | a scheduled notice arrives and is counted against its cap |
+| MB-48 (MB-P5) | Profile switcher when two business profiles are installed | two test profiles see only their own tool server and conversations |
+
 ## 5. Tool contract v2 (reference)
 
 `conversation_id` is accepted by every tool and omitted below. `?` = optional.
@@ -687,7 +777,7 @@ MB-24..36 frozen evidence and open 1.0 gates retain their scope.
 | `bridge.context` | `section?` | Markdown: project, environment, instructions, plan, tasks, notes. |
 | `shell.run` | `command, cwd?, timeout_s?, shell?, background?` | `exit_code, output, duration_s` or `running, job_id, output_so_far`. |
 | `shell.job` | `job_id?, action, wait_s?` | Same shape as `shell.run`; `list` returns running jobs. |
-| `file.read` | `path, start_line?, max_lines?` | Numbered lines, `total_lines`, `more`. |
+| `file.read` | Exactly one of `path` or `paths` (1-4 files), `start_line?`, `max_lines?` | Numbered lines, `total_lines`, `more`; batch mode returns ordered per-file items and errors. |
 | `file.edit` | `path` + (`old, new, replace_all?`) or `edits[]` or (`start_line, end_line, new`) | Numbered snippet of changed regions, `diagnostics?`. |
 | `file.write` | `path, text, overwrite?` | `lines`, `diagnostics?`. |
 | `file.list` | `path?, depth?` | Indented tree with counts. |
@@ -832,9 +922,16 @@ Tick the box, add the commit hash, and write one line per item in the log.
 - [ ] MB-36b Closeout, eval `v1.0`, 1.0.0
 - [ ] MB-37 Floating the Muse agent companion (implemented; owner/live-message acceptance open)
 
+- [x] MB-38 Local inbox (merged; real pipe-to-the-Muse-agent development trial passed 2026-11-16, with 18 successful PC tool calls and 127 targeted tests; [receipt](evidence/MB-38-atlas-dev-trial.md). Dialog/owner acceptance remains separate.)
+- [x] MB-39 Dedicated workspace responsiveness and controls. [Evidence](evidence/MB-39-workspace-review.md).
+- [x] MB-40 Run review and readable plans. [Evidence](evidence/MB-40-43-implementation.md).
+- [x] MB-41 Bounded multi-file reads and live measurement. [Evidence](evidence/MB-40-43-implementation.md).
+- [x] MB-42 Direct worktree workflow and compact visual consistency. [Evidence](evidence/MB-40-43-implementation.md).
+- [x] MB-43 Integrated engineering validation. 767 passed, 5 skipped. Live run linking and native smoke passed. The release gates remain under MB-36b. [Evidence](evidence/MB-40-43-implementation.md).
+
 Current checkpoint (2026-11-14): MB-31c, MB-32 and MB-33 are complete.
 MB-34/35 and MB-36a are implemented with fixture/live evidence, while their
-acceptance gates remain open. Candidate 0.8.0, contract 2, schema 5, skill 2.
+acceptance gates remain open. Candidate 0.8.0, contract 2, schema 6 (MB-38), skill 2.
 Foundation 92ea905 passed 585 tests/5 skips. The parallel candidate passed 594/5
 before review refinements; final counts/evaluations are maintained in
 `evidence/HARNESS-1.0.md`. Real two-chat overlapping commands passed on one
@@ -856,6 +953,8 @@ Shared-Main completion remains unattributed; dedicated chats drive automation.
 
 | Date | Item | Commit | Result / numbers / deviations |
 |---|---|---|---|
+| 2026-11-17 | MB-40 through MB-43 | Working tree on 6d176a2 | Run review, readable plans, batch reads and direct worktree workflow implemented. Full suite 767 passed, 5 skipped. The Muse agent implemented a fixture diff helper and completed three verification turns. Live batch reads fell from three calls to one with exact output. Native Windows and live run-link checks passed. [Evidence](evidence/MB-40-43-implementation.md). |
+| 2026-11-17 | MB-39 workspace review and first implementation | Working tree on 6d176a2 | 756 passed, 5 skipped. One live read-only Muse agent turn, 8 successful calls, temporary inbox revoked. Sidebar polling uses 1 query for 51 dedicated chats. Updated app connected on the secondary display with the owner draft preserved. [Evidence](evidence/MB-39-workspace-review.md). |
 | 2026-11-14 | MB-36a implementation / MB-36b candidate closeout | 0de011c | 599 passed, 5 skipped (419.95 s), locked dependencies clean. Real two-chat overlapping work passed on one session while Main was viewed. Final v1.0-label candidate eval 11/12, 123 calls, 2 failures, 8557 preamble bytes; desktop refused safety gates and stopped without shell substitution. Baseline successes retained; numeric thresholds met but twelve-task gate remains open. Keep parallel branch unmerged and candidate 0.8.0 until acceptance. Skill v2/owner desktop/voice/day-use deferred. See evidence/HARNESS-1.0.md and the exact owner walkthrough. |
 | 2026-11-14 | MB-31c/32 foundation | See foundation commit | Stall hints and private byte-preserving Git snapshots/restore implemented. Real project index/HEAD invariant, shell binary/CRLF recovery, owner conflict, creation/deletion, oversized owner file, I/O interruption/idempotent manual recovery, junction boundary and 20000-file warm performance fixtures pass. Corrected cold I/O, redundant warm imports and duplicate Changes rows. See evidence/MB-32-recovery.md. |
 | 2026-11-14 | MB-33..35 local implementation | See foundation commit | Reference-based browser and desktop controls, bounded diffs, OS OCR fallback, machine-image resizing/marks/crops. Full suite 585 passed, 5 skipped (349.44 s); targeted desktop/vision/packing 41 passed. Actual OS OCR read the synthetic code. Live task 9/11, pixel route, v2-eyes and owner Notepad remain acceptance gates. Owner chose later for Notepad/voice; exact walkthrough prepared. See evidence/MB-33-35-local.md. |
@@ -871,7 +970,7 @@ Shared-Main completion remains unattributed; dedicated chats drive automation.
 | 2026-11-12 | MB-25a | 20839ed | Additive schema v2 records result size and sanitized errors; send.context records numeric preamble bytes. Six read-only statistics tables plus byte coverage verified, including a copied legacy database migration. Full suite 234 passed, 4 skipped before one additional passing telemetry test. Sanitized historical survey is in evidence/MB-25-baseline.md; it is not the controlled eval baseline. |
 | 2026-11-12 | MB-25b checkpoint | uncommitted | Two helper-model workers have eval tasks and runner in progress under tools/eval with disjoint test files. Added locked PyYAML dev dependency for the independent YAML checker. Computer Use reported owner physical Escape while selecting the app; no app close or live eval attempted. Resume by reviewing worker files/tests, preserving log seeds despite *.log ignore, then close the normal app before taking its identity lock. Baseline and P-1/P-2/P-3 remain required before Phase 2. |
 | 2026-11-12 | MB-25b worker handoff | uncommitted | Workers stopped. Tasks 01-12 are saved but unvalidated; test_eval_tasks.py still needed. Only fixture_app.py infrastructure is saved; run_eval.py, compare.py and test_eval_runner.py still needed. Fix missing local Qt import in _PixelCode.paintEvent before running fixtures. No MB-25b tests or live sends ran. Preserve task 02 CRLF bytes and all 300 task 04 log seeds in Git. |
-| 2026-11-12 | Owner display instruction | this commit | the owner resumed work with all visible development on the secondary monitor. Added --secondary-screen placement before show, with explicit refusal when unavailable. Native restart showed one offline window with nine tabs; normal exit saved geometry verified wholly inside the non-primary screen. App is now closed for identity-locked evaluations. Test windows must use the secondary display without activation; browsers stay headless. |
+| 2026-11-12 | Owner display instruction | this commit | The owner resumed work with all visible development on the secondary monitor. Added --secondary-screen placement before show, with explicit refusal when unavailable. Native restart showed one offline window with nine tabs; normal exit saved geometry verified wholly inside the non-primary screen. App is now closed for identity-locked evaluations. Test windows must use the secondary display without activation; browsers stay headless. |
 | 2026-11-12 | MB-25b fixture preparation | 6a08bec | Frozen all 12 task definitions, all 300 log seeds, and exact seed bytes via .gitattributes. Task 10 has a separate undo followup and requires an intermediate edit. Task 09 validates private fixture state, not model-created state. Task/checker and probe tests: 8 passed. Full suite before final runner tests and two added probe tests: 241 passed, 4 skipped. Baseline still pending; MB-25b is not complete. |
 | 2026-11-12 | MB-25c probe preparation | ff1fefb | Temporary tools are gated on a scored 0.6.1 baseline, use the existing identity lock, abort remaining probes on uncertainty, and restore resources even if close fails. Five probe-helper tests pass. No live probe has run yet; Phase 2 remains gated. |
 | 2026-11-12 | MB-25b | 45cd986 | Complete controlled baseline: 9/12, 206 tool calls, 10 failed/uncertain (4.8544%), 945.327 s, 222548 result bytes, 35429 preamble bytes / 14 sends. Compare against evidence/eval/v1-baseline-complete-2026-11-12.json. Original report and supplemental source hashes retained: only three original chats proved to have zero admission were subsequently executed. Uncertain browser request never replayed. Long-command checker timeout and guarded desktop false pass remain failures. Fixed evaluator reconnection classification and checker descendant containment; 17 focused tests pass. Both native fixture modes verified secondary placement. |

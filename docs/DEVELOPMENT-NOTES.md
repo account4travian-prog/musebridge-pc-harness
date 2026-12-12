@@ -8,7 +8,9 @@ the harness keeps dedicated side conversations. Voice controls explicitly choose
 a dedicated chat. Application -> Owner checks prepares Notepad/voice acceptance.
 [Current checks and limits](evidence/MB-37b-compact-and-owner-checks.md).
 
-**Current candidate: 0.8.0, contract 2, catalog schema 5.** The [upgrade plan](HARNESS-UPGRADE-PLAN.md) remains the backlog authority. Finish-line/stall feedback, private shell-change recovery, browser/desktop references, OS OCR, resized/labelled/cropped machine images and concurrent project chats are implemented. The [closeout ledger](evidence/HARNESS-1.0.md) records local checks, live evaluations and remaining acceptance gates. See [remaining work](docs/REMAINING-WORK-2026-11-13.md) and the [running guide](RUNNING.md).
+**Current candidate: 0.8.0, contract 2, catalog schema 6.** The [upgrade plan](HARNESS-UPGRADE-PLAN.md) remains the backlog authority. Finish-line/stall feedback, private shell-change recovery, browser/desktop references, OS OCR, resized/labelled/cropped machine images and concurrent project chats are implemented. The [closeout ledger](evidence/HARNESS-1.0.md) records local checks, live evaluations and remaining acceptance gates. See [remaining work](docs/REMAINING-WORK-2026-11-13.md) and the [running guide](RUNNING.md).
+
+- **Local inbox:** opt-in current-user local pipe for secret-authorized, marked requests in a dedicated conversation's held-aware queue; [setup and limits](RUNNING.md), [verification status](evidence/MB-38-local-inbox.md).
 
 Start with [MASTERPLAN.md](MASTERPLAN.md) for architecture and the current handoff. MuseBridge 0.6.0 includes project continuity/handoffs, a guarded request queue, Git/worktree tools, interactive PowerShell terminals, local hooks, MCP stdio integrations, and corresponding interface pages. See [RUNNING.md](RUNNING.md) and the MB-16–21 evidence below.
 

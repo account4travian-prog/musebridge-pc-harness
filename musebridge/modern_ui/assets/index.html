@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>MuseBridge</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- Left Sidebar -->
+    <aside id="sidebar" class="sidebar">
+      <div class="sidebar-top">
+        <div class="brand-row">
+          <div class="brand-left">
+            <span class="brand-orb"></span>
+            <span class="brand-name">MuseBridge</span>
+          </div>
+          <button id="btnCmdPalette" class="icon-btn" title="Command Palette (Ctrl+P)">
+            <svg viewBox="0 0 24 24"><path d="M18 3a3 3 0 0 0-3 3v12a3 3 0 0 0 3 3 3 3 0 0 0 3-3 3 3 0 0 0-3-3H6a3 3 0 0 0-3 3 3 3 0 0 0 3 3 3 3 0 0 0 3-3V6a3 3 0 0 0-3-3 3 3 0 0 0-3 3 3 3 0 0 0 3 3h12a3 3 0 0 0 3-3 3 3 0 0 0-3-3z"/></svg>
+          </button>
+        </div>
+
+        <button id="btnNewChat" class="primary-outline-btn">
+          <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+          <span>New conversation</span>
+        </button>
+
+        <div class="search-box">
+          <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input id="sidebarSearch" type="text" placeholder="Search chats… (Ctrl+K)" autocomplete="off" />
+        </div>
+      </div>
+
+      <div id="sidebarScroll" class="sidebar-scroll">
+        <!-- Rendered dynamically by app.js -->
+      </div>
+
+      <div class="sidebar-footer">
+        <button id="btnConnPill" class="conn-pill" title="Connection &amp; Pairing">
+          <span class="conn-dot"></span>
+          <span id="connLabel">Offline</span>
+        </button>
+        <div class="footer-actions">
+          <button id="btnPetToggle" class="icon-btn" title="Show/Hide Floating Atlas Pet">
+            <svg viewBox="0 0 24 24"><path d="M12 3l2.5 5 5.5.8-4 3.9.9 5.5L12 15.6 7.1 18.2l.9-5.5-4-3.9L9.5 8z"/></svg>
+          </button>
+          <button id="btnThemeToggle" class="icon-btn" title="Switch Dark / Light Theme (Ctrl+Shift+D)">
+            <svg viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+          </button>
+          <button id="btnOpenSettings" class="icon-btn" title="Settings &amp; Tools">
+            <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 0 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+          </button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center Main Stage -->
+    <main class="main-stage">
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btnToggleSidebar" class="icon-btn" title="Toggle Sidebar (Ctrl+B)">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg>
+          </button>
+          <div class="title-cluster">
+            <button id="btnChatTitle" class="chat-title-btn" title="Click to rename conversation">Atlas · Main</button>
+            <button id="btnFolderPill" class="folder-pill" title="Workspace folder options">
+              <svg viewBox="0 0 24 24"><path d="M3 7V5h7l2 2h9v12H3z"/></svg>
+              <span id="folderPillText">No folder attached</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="topbar-right">
+          <div class="mode-segmented" id="modeSegmented" title="Permission level for this workspace">
+            <button data-mode="read_only" title="Read files and answer questions only">Ask</button>
+            <button data-mode="project" title="Edit project files and run commands">Code</button>
+            <button data-mode="desktop" title="Edit files, run commands, and control desktop windows">Full PC</button>
+          </div>
+
+          <button id="btnPhoneAccess" class="pill-btn" title="Allow Atlas messages from your Android Muse Agent app to act on this PC">
+            <span class="pill-dot"></span>
+            <span id="phoneAccessText">Phone: Off</span>
+          </button>
+
+          <button id="btnVoice" class="pill-btn" title="Start or end live voice call">
+            <svg viewBox="0 0 24 24"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2M12 19v3M8 22h8"/></svg>
+            <span id="voiceBtnText">Voice</span>
+          </button>
+
+          <button id="btnStopWork" class="pill-btn danger-pill" title="Stop active work across all conversations">
+            <span id="stopWorkText">Stop</span>
+          </button>
+
+          <button id="btnToggleDrawer" class="icon-btn" title="Toggle Workspace Drawer: Diffs, Terminal, Plan (Ctrl+I)">
+            <svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M15 4v16"/></svg>
+          </button>
+        </div>
+      </header>
+
+      <!-- Live Voice Bar (shown inline when voice call is active) -->
+      <div id="voiceBar" class="voice-bar hidden">
+        <div class="voice-bar-left">
+          <span class="voice-pulse"></span>
+          <span id="voiceBarStatus">Live voice call active</span>
+        </div>
+        <div class="voice-bar-actions">
+          <button id="btnVoiceMute" class="mini-btn">Mute</button>
+          <button id="btnVoiceInterrupt" class="mini-btn">Interrupt</button>
+          <button id="btnVoiceHangup" class="mini-btn danger">Hang up</button>
+        </div>
+      </div>
+
+      <!-- Chat Stream -->
+      <section id="chatScroll" class="chat-scroll">
+        <div id="chatContainer" class="chat-container"></div>
+      </section>
+
+      <!-- Queue Banner -->
+      <div id="queueBanner" class="queue-banner hidden"></div>
+
+      <!-- Floating Composer -->
+      <div class="composer-wrap">
+        <div id="completerPopup" class="completer-popup hidden"></div>
+        <div class="composer-card">
+          <div id="attachmentChips" class="attachment-chips hidden"></div>
+          <textarea id="composerInput" rows="1" placeholder="Message Atlas… (/ for commands, @ for files)"></textarea>
+          <div class="composer-footer">
+            <div class="composer-left">
+              <button id="btnAttachMenu" class="mini-ghost-btn" title="Attach image or document">
+                <svg viewBox="0 0 24 24"><path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"/></svg>
+                <span>Attach</span>
+              </button>
+              <span id="activityHint" class="activity-hint"></span>
+            </div>
+            <div class="composer-right">
+              <button id="btnQueue" class="mini-ghost-btn" title="Queue follow-up after active turn (Ctrl+Shift+Enter)">Queue</button>
+              <button id="btnSend" class="send-btn" title="Send message (Enter)">
+                <svg viewBox="0 0 24 24"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </main>
+
+    <!-- Collapsible Right Workspace Drawer -->
+    <aside id="drawer" class="drawer hidden">
+      <div class="drawer-header">
+        <div class="drawer-tabs">
+          <button class="drawer-tab active" data-tab="diffs">Diffs</button>
+          <button class="drawer-tab" data-tab="terminal">Terminal</button>
+          <button class="drawer-tab" data-tab="plan">Plan</button>
+          <button class="drawer-tab" data-tab="overview">All Work</button>
+        </div>
+        <button id="btnCloseDrawer" class="icon-btn" title="Close Drawer (Ctrl+I)">
+          <svg viewBox="0 0 24 24"><path d="M18 6L6 18M6 6l12 12"/></svg>
+        </button>
+      </div>
+      <div id="drawerBody" class="drawer-body"></div>
+    </aside>
+  </div>
+
+  <!-- Popover Anchor -->
+  <div id="popover" class="popover hidden"></div>
+
+  <!-- Modal Backdrop -->
+  <div id="modalBackdrop" class="modal-backdrop hidden">
+    <div id="modalCard" class="modal-card"></div>
+  </div>
+
+  <!-- Toast Container -->
+  <div id="toastStack" class="toast-stack"></div>
+
+  <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>

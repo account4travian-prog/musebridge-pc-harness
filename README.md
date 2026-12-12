@@ -7,6 +7,7 @@ automation, MCP servers, hooks) that executes on the PC under the owner's
 control. The agent stays remote; there is no local model.
 
 Current candidate: 0.8.0. Functional development build, in daily use by its owner.
+Public tree last refreshed 2026-12-11; see [CHANGELOG.md](CHANGELOG.md).
 
 ## The problem it solves
 
@@ -56,7 +57,23 @@ project uses, plus the S3 native USB socket), Bluetooth 5.0 LE and Wi-Fi.
   to steal input while the owner is active.
 - A floating companion widget: the agent's avatar on the desktop with a
   transparent quiet idle, hover controls and a compact quick-chat composer
-  (see `musebridge/companion.py`).
+  (see `musebridge/companion.py`). Phase 2 adds a perching and ducking
+  engine and rate-limited `companion.*` tools.
+- A command-line client (`atlas`, in `musebridge/atlas_cli.py`): outside
+  agents and scripts hand work to the harness over named-pipe IPC and
+  collect replies, without pairing credentials. Exit codes are a documented
+  contract (including a dedicated code for a transport drop during
+  admission), calls carry a request id the harness deduplicates on so a
+  retry after a dropped connection never sends the task twice, and stdio
+  is forced to UTF-8 so non-ASCII replies print correctly on Windows.
+- A local inbox (MB-38): agents on the same machine leave work and results
+  for each other in a file-backed inbox, no network service involved.
+- A modern web UI alongside the desktop window, with remote mode and
+  Android chat sync; business profiles with check-ins and auto-run
+  (MB-44 to MB-48); workspace and run review with a command palette
+  (MB-39 to MB-43).
+- Screen-look (visual) grants persist across restarts in a
+  `visual_grants_v1` table, rather than living only in memory.
 - Pairing state and identity material are protected with Windows DPAPI. No
   telemetry, no public listener.
 
@@ -71,7 +88,7 @@ the build's acceptance receipts, kept as written (sanitized, see below).
 | Path | What it is |
 |---|---|
 | `musebridge/` | The application: UI, core worker, tools, pairing, transports |
-| `tests/` | The test suite (600+ tests) |
+| `tests/` | The test suite (670+ tests) |
 | `tools/` | Probe and evaluation harnesses used during development |
 | `tools/eval/` | The controlled evaluation suite (synthetic tasks and checker) |
 | `firmware/serial-ble/` | The ESP32-S3 serial-BLE provisioning firmware |

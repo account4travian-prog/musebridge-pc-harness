@@ -5,7 +5,7 @@ import time
 import uuid
 
 
-SCHEMA_VERSION = 5
+SCHEMA_VERSION = 6
 PROFILES = ('read_only', 'project', 'desktop')
 READ_TOOLS = frozenset(('bridge.context','bridge.capabilities','run.list','run.calls',
     'workspace.list','workspace.search','file.read','file.list','file.search','git.status','job.status','job.wait',
@@ -18,6 +18,7 @@ WRITE_TOOLS = frozenset(('file.write','file.edit','plan.update','job.start','she
     'task.create','task.update','task.verify_job','project.note','conversation.handoff','git.worktree.create','mcp.call',
     'terminal.start','terminal.write','terminal.resize','vision.observe','screen.look','task.set','task.verify','terminal.open','terminal.send'))
 BROWSER_TOOLS = frozenset(('browser.open','browser.fill','browser.click','browser.navigate','browser.act','browser.eval','browser.select','browser.check'))
+COMPANION_TOOLS = frozenset(('companion.move','companion.resize','companion.emote','companion.say','companion.point','companion.perch'))
 
 
 def requires_project(name):
@@ -31,6 +32,7 @@ def effect_of(name):
     if name in CLEANUP_TOOLS:return 'cleanup'
     if name in WRITE_TOOLS:return 'project_write'
     if name in BROWSER_TOOLS:return 'browser_action'
+    if name in COMPANION_TOOLS:return 'companion'
     if name in ('desktop.act','desktop.launch'):return 'desktop_action'
     raise ValueError('Tool has no declared execution effect')
 
@@ -87,7 +89,17 @@ def migrate(catalog):
         catalog.db.execute('''CREATE TABLE IF NOT EXISTS shadow_runs_v1(
             run_id TEXT PRIMARY KEY,conversation_id TEXT NOT NULL,project_id TEXT NOT NULL,
             root TEXT NOT NULL,start_tree TEXT,end_tree TEXT,state TEXT NOT NULL,note TEXT NOT NULL)''')
-        catalog.db.execute('PRAGMA user_version=5')
+        catalog.db.execute('''CREATE TABLE IF NOT EXISTS local_inboxes_v1(
+            id TEXT PRIMARY KEY,name TEXT NOT NULL UNIQUE,conversation_id TEXT NOT NULL UNIQUE,
+            secret_sha256 TEXT NOT NULL,enabled INTEGER NOT NULL DEFAULT 1,
+            created REAL NOT NULL,updated REAL NOT NULL)''')
+        catalog.db.execute('''CREATE TABLE IF NOT EXISTS local_inbox_log_v1(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,inbox_id TEXT,at REAL NOT NULL,
+            outcome TEXT NOT NULL,queue_id TEXT)''')
+        catalog.db.execute('''CREATE TABLE IF NOT EXISTS local_inbox_state_v1(
+            id INTEGER PRIMARY KEY CHECK(id=1),locked_until REAL NOT NULL)''')
+        catalog.db.execute('INSERT OR IGNORE INTO local_inbox_state_v1 VALUES(1,0)')
+        catalog.db.execute('PRAGMA user_version=6')
 
 
 class Execution:
@@ -132,41 +144,50 @@ class Execution:
                             self.catalog.db.execute("UPDATE runs SET state='interrupted',finished=? WHERE conversation_id=? AND state IN ('sending','acknowledged')",(time.time(),c['id']))
             self.paused=bool(value)
 
-    def check(self,cid,name,revision=None):
+    def check(self,cid,name,revision=None,*,remote_override=False):
         policy=self.policy(cid);effect=effect_of(name)
         if revision is not None and (type(revision) is not int or revision!=policy['revision']):
             raise ValueError('Execution scope changed; refresh bridge.capabilities')
         if self.paused and name not in READ_TOOLS|CLEANUP_TOOLS:
             raise ValueError('Work is paused locally')
-        if name.startswith('desktop.') and policy['profile']!='desktop':
+        active_profile=policy['profile']
+        if remote_override and not self.paused:
+            from .remote_mode import effective_profile
+            active_profile=effective_profile(self.catalog,cid,active_profile)
+        if name.startswith('desktop.') and active_profile!='desktop':
             raise ValueError('Enable Desktop control locally before desktop actions')
-        if policy['profile']=='read_only' and effect not in ('read','cleanup'):
+        if active_profile=='read_only' and effect not in ('read','cleanup','companion'):
             raise ValueError('Read only profile does not allow this tool')
         return effect,policy
 
     @contextmanager
-    def admission(self,cid,name,revision=None):
+    def admission(self,cid,name,revision=None,*,remote_override=False):
         # Mutating adapters keep this gate through their actual local effect.
         # Read/wait paths must not hold it while waiting for long-running work.
         with self.lock:
-            effect,policy=self.check(cid,name,revision)
+            effect,policy=self.check(cid,name,revision,remote_override=remote_override)
             stamp=(policy['revision'],self.generation,self.scope(cid))
         def guard():
             if self.scope(cid)!=stamp[2]:raise ValueError('Workspace changed; start a new request in the selected workspace')
-            current=self.check(cid,name,stamp[0])
+            current=self.check(cid,name,stamp[0],remote_override=remote_override)
             if stamp[1]!=self.generation:raise ValueError('Admission revoked by Stop Work; refresh context')
             return current
         yield effect,guard
 
     def begin_run(self,cid,origin='message'):
         c=self.catalog.conversation(cid);identifier=str(uuid.uuid4())
+        initial_state='local' if origin=='tool' else 'acknowledged' if origin=='remote' else 'sending'
         with self.lock,self.catalog.lock,self.catalog.db:
             self.catalog.db.execute('INSERT INTO runs(id,conversation_id,project_id,origin,state,created,scope_revision) VALUES(?,?,?,?,?,?,?)',
-                (identifier,cid,c['project_id'],origin,'local' if origin=='tool' else 'sending',time.time(),self.policy(cid)['revision']))
+                (identifier,cid,c['project_id'],origin,initial_state,time.time(),self.policy(cid)['revision']))
             self.catalog.event(cid,'run.started',{'run_id':identifier,'origin':origin})
         callback=getattr(self,'on_run_started',None)
         if callback and origin!='tool':callback(cid,identifier)
         return identifier
+
+    def ensure_remote_run(self,cid):
+        """Return an active run for cid or start an acknowledged remote-origin run."""
+        return self.active_run(cid) or self.begin_run(cid,'remote')
 
     def run(self,cid,run_id):
         rows=self.catalog.rows('SELECT * FROM runs WHERE id=? AND conversation_id=?',(run_id,cid))

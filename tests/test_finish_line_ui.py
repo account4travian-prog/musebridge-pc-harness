@@ -20,12 +20,12 @@ def test_changes_warning_updates_after_successful_command(harness):
     page = build_changes_page(window)
     try:
         refresh_changes(window)
-        assert 'not checked since last edit' in window.changes_tree.topLevelItem(0).text(1)
-        assert 'not checked since last edit' in window.change_notice.text()
+        assert 'Checks needed for 1 of 1 request change' in window.review_summary.text()
+        assert 'request has unchecked changes' in window.change_notice.text()
         assert router.call('shell.run', {'conversation_id': cid, 'command': 'exit 0'})['ok']
         refresh_changes(window)
-        assert 'not checked' not in window.changes_tree.topLevelItem(0).text(1)
-        assert 'not checked' not in window.change_notice.text()
+        assert 'Checks cover 1 request change' in window.review_summary.text()
+        assert 'unchecked' not in window.change_notice.text()
     finally:
         page.close()
 

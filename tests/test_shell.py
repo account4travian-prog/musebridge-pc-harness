@@ -62,9 +62,81 @@ def test_stream_updates_preserve_reading_position(tmp_path):
         bar=w.chat.verticalScrollBar();assert bar.maximum()>100
         position=bar.maximum()//3;bar.setValue(position)
         w.show_message('answer','Muse',long_text+'\n\nA new streamed paragraph.')
-        application.processEvents()
+        QTest.qWait(100)
+        assert 'A new streamed paragraph.' in w.chat.toPlainText()
         assert abs(bar.value()-position)<4
     finally:w.close()
+
+
+def test_stream_burst_reuses_history_and_switch_discards_pending_render(tmp_path,monkeypatch):
+    app()
+    from musebridge import presentation
+    w=Window(Worker(Store(tmp_path)))
+    original=presentation.markdown_fragment
+    calls=[]
+
+    def markdown(text):
+        calls.append(text)
+        return original(text)
+
+    monkeypatch.setattr(presentation,'markdown_fragment',markdown)
+    try:
+        w.show_message('prior','Muse','Previous reply')
+        w.show_message('current','Muse','Start')
+        calls.clear()
+        for size in range(1,21):
+            w.show_message('current','Muse','Start'+'!'*size)
+        QTest.qWait(100)
+        assert calls==['Start'+'!'*20]
+        assert 'Previous reply' in w.chat.toPlainText()
+        assert 'Start'+'!'*20 in w.chat.toPlainText()
+
+        w.show_message('current','Muse','Start'+'!'*21)
+        next_chat=w.worker.catalog.create_conversation('Next chat')['id']
+        w.open_conversation(next_chat)
+        QTest.qWait(100)
+        assert not w.chat.toPlainText()
+        assert calls==['Start'+'!'*20]
+    finally:
+        w.close()
+
+
+def test_queue_controls_and_other_chat_state_preserve_draft(tmp_path):
+    app()
+    from PySide6.QtWidgets import QPushButton
+    w=Window(Worker(Store(tmp_path)))
+    try:
+        first=w.current_id
+        second=w.worker.catalog.create_conversation('Other chat')['id']
+        queue=w.worker.queue
+        w.refresh_conversations()
+        queue.add(second,'Uncertain delivery')
+        uncertain=queue.claim(second)
+        queue.settle(second,uncertain['id'],'unknown')
+        queue.add(second,'Still pending',resume=False)
+
+        w.refresh_activity()
+        assert w.tabs.currentIndex()==0
+        assert w.nav_items[second].text(1)=='Check queue'
+        assert w.nav_items[second].text(0)=='Other chat'
+        w.input.setPlainText('My follow-up')
+        assert w.queue_draft.isEnabled()
+        w.queue_draft.click()
+        assert queue.rows(first)[0]['text']=='My follow-up'
+        assert w.tabs.tabText(5)=='Queue (1)'
+        assert not w.input.toPlainText() and not w.queue_draft.isEnabled()
+        w.input.setPlainText('Keep this draft')
+
+        w.tabs.setCurrentIndex(8)
+        items=w.overview_tree.findItems('Other chat',Qt.MatchFlag.MatchExactly)
+        w.overview_tree.setCurrentItem(items[0])
+        next(b for b in w.pages.widget(8).findChildren(QPushButton) if b.text()=='Open queue').click()
+        assert w.current_id==second and w.tabs.currentIndex()==5
+        assert '1 uncertain' in w.queue_notice.text()
+        assert w.worker.catalog.draft(first)=='Keep this draft'
+        assert queue.rows(second)[0]['state']=='unknown'
+    finally:
+        w.close()
 
 
 def test_invalid_plan_keeps_editor_open_and_does_not_continue(tmp_path):
@@ -113,3 +185,98 @@ def test_changes_view_restores_through_policy_and_refuses_owner_conflict(tmp_pat
         assert (root/'example.txt').read_text()=='before'
         assert not w.restore_button.isEnabled()
     finally:w.close()
+
+
+def test_run_review_attributes_outputs_and_rechecks_new_revision(tmp_path):
+    app()
+    from PySide6.QtWidgets import QPushButton
+    w=Window(Worker(Store(tmp_path/'state')))
+    router=w.worker.router
+    catalog=w.worker.catalog
+
+    def fixture(label):
+        root=tmp_path/label
+        root.mkdir()
+        project=catalog.create_project(label,root)
+        return catalog.create_conversation(label,project['id'])['id']
+
+    def call(cid,rid,tool,**values):
+        result=router.call(tool,{'conversation_id':cid,'run_id':rid,**values})
+        assert result['ok'],result
+        return result['payload']
+
+    def review(title):
+        w.tabs.setCurrentIndex(8)
+        row=w.overview_tree.findItems(title,Qt.MatchFlag.MatchExactly)[0]
+        w.overview_tree.setCurrentItem(row)
+        next(b for b in w.pages.widget(8).findChildren(QPushButton)
+             if b.text()=='Open run review').click()
+
+    try:
+        a,b=fixture('Alpha'),fixture('Beta')
+        run_a=router.execution.begin_run(a)
+        run_b=router.execution.begin_run(b)
+        router.execution.state(a,run_a,'acknowledged')
+        router.execution.state(b,run_b,'acknowledged')
+        call(a,run_a,'file.write',path='alpha.txt',text='work in alpha\n')
+        call(b,run_b,'file.write',path='beta.txt',text='work in beta\n')
+        assert call(a,run_a,'shell.run',shell='cmd',command='echo Failed alpha & exit /b 7')['exit_code']==7
+        assert call(b,run_b,'shell.run',shell='cmd',command='echo Checked beta')['exit_code']==0
+        review('Alpha')
+        assert w.current_id==a and w.tabs.currentIndex()==3
+        assert 'work in alpha' in w.change_diff.toPlainText()
+        assert 'Failed alpha' in w.review_output.toPlainText()
+        assert w.review_jobs.topLevelItem(0).text(2)=='7'
+        assert 'Checks needed for' in w.review_summary.text()
+
+        review('Beta')
+        assert 'work in beta' in w.change_diff.toPlainText()
+        assert 'Failed alpha' not in w.review_output.toPlainText()
+        assert 'Checked beta' in w.review_output.toPlainText()
+        assert 'Checks cover 1' in w.review_summary.text()
+        call(b,run_b,'file.write',path='next.txt',text='new work\n')
+        w.refresh_activity()
+        assert 'Checks needed for 1 of 2 request changes' in w.review_summary.text()
+        router.execution.state(b,run_b,'remote_finished')
+        follow=router.execution.begin_run(b)
+        router.execution.state(b,follow,'interrupted')
+        w.refresh_activity()
+        assert 'Interrupted' in w.review_summary.text()
+        assert w.review_jobs.topLevelItemCount()==0
+        w.review_run.setCurrentIndex(w.review_run.findData(run_b))
+        assert 'Turn ended' in w.review_summary.text()
+        assert 'Checked beta' in w.review_output.toPlainText()
+    finally:
+        w.close()
+
+
+def test_plan_preview_and_astral_diff_highlighting(tmp_path):
+    application=app()
+    w=Window(Worker(Store(tmp_path)))
+    try:
+        source='- [x] Review the change\n- [ ] Run the checks'
+        w.worker.catalog.plan(w.current_id,source)
+        w.load_plan()
+        w.plan_tabs.setCurrentIndex(0)
+        assert 'Review the change' in w.plan_preview.toPlainText()
+        assert 'Run the checks' in w.plan_preview.toPlainText()
+        assert w.plan_editor.toPlainText()==source
+        w.resize(850,600);w.show();application.processEvents()
+        w.input.setPlainText('My draft')
+        for index in (2,3,6):
+            w.tabs.setCurrentIndex(index);application.processEvents()
+            assert w.composer_area.isHidden()
+        w.tabs.setCurrentIndex(2);application.processEvents()
+        assert w.plan_preview.height()>100
+        w.tabs.setCurrentIndex(0);application.processEvents()
+        assert w.composer_area.isVisible() and w.input.toPlainText()=='My draft'
+
+        w.change_diff.setPlainText('--- a/sample.txt\n@@ -1 +1 @@\n-old\n+New melody 🎵')
+        w.diff_highlighter.rehighlight()
+        document=w.change_diff.document()
+        assert document.findBlockByNumber(0).layout().formats()[0].format.foreground().color().name()=='#566072'
+        added=document.lastBlock().layout().formats()[0]
+        assert added.format.foreground().color().name()=='#216344'
+        assert added.length==len(document.lastBlock().text().encode('utf-16-le'))//2
+    finally:
+        w.close()

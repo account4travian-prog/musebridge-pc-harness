@@ -238,9 +238,7 @@ class CoreToolsV2:
             job_id = job["job_id"]
             if run_id:
                 self.router.finish_line.watch_check(cid, run_id, job_id, require_receipt=True)
-            with self.router.catalog.lock, self.router.catalog.db:
-                self.router.catalog.db.execute("INSERT OR IGNORE INTO job_links(job_id,conversation_id) VALUES(?,?)",
-                                               (job_id, cid))
+            self.router.link_job(cid,job_id,run_id)
             self.router.tasks.link_job_verification(cid, task_id, job_id, prepared)
         return job_id
 

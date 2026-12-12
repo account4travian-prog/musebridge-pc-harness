@@ -3,6 +3,7 @@
 Images are new, labelled turns in the same chat. This is not inline tool-result
 vision or an undocumented interrupt API. No ambiguous delivery is replayed.
 """
+import json
 import time
 import uuid
 from .media import from_bytes
@@ -20,6 +21,14 @@ class VisionService:
                 UNIQUE(conversation_id,parent_run_id,request_id))''')
             catalog.db.execute("UPDATE visual_feedback_v1 SET state='held' WHERE state='pending'")
             catalog.db.execute("UPDATE visual_feedback_v1 SET state='unknown',error_code='Interrupted' WHERE state IN ('capturing','sending')")
+            catalog.db.execute('''CREATE TABLE IF NOT EXISTS visual_grants_v1(
+                scope TEXT PRIMARY KEY,browser INTEGER NOT NULL,max_steps INTEGER NOT NULL,window TEXT)''')
+        # Owner grants persist across restarts; capture delivery state above does not.
+        for grant in catalog.rows('SELECT scope,browser,max_steps,window FROM visual_grants_v1'):
+            self.enabled[grant['scope']]={'browser':bool(grant['browser']),'max_steps':grant['max_steps']}
+            if grant['window']:
+                try:self.windows[grant['scope']]=json.loads(grant['window'])
+                except ValueError:self.windows.pop(grant['scope'],None)
 
     def configure(self,cid,enabled,*,browser=True,window=None,max_steps=6):
         if type(enabled) is not bool or type(browser) is not bool or type(max_steps) is not int or not 1<=max_steps<=6:raise ValueError('Invalid visual feedback configuration')
@@ -38,7 +47,19 @@ class VisionService:
             self.enabled.pop(scope,None);self.windows.pop(scope,None)
             for conversation in self.catalog.conversations(True):
                 if self.execution.scope(conversation['id'])==scope:self.hold(conversation['id'],cancel=True)
+        self._persist(scope)
         return self.status(cid)
+
+    def _persist(self,scope):
+        config=self.enabled.get(scope)
+        with self.catalog.lock,self.catalog.db:
+            if config is None:
+                self.catalog.db.execute('DELETE FROM visual_grants_v1 WHERE scope=?',(scope,))
+            else:
+                window=self.windows.get(scope)
+                self.catalog.db.execute('''INSERT INTO visual_grants_v1(scope,browser,max_steps,window) VALUES(?,?,?,?)
+                    ON CONFLICT(scope) DO UPDATE SET browser=excluded.browser,max_steps=excluded.max_steps,window=excluded.window''',
+                    (scope,int(config['browser']),config['max_steps'],json.dumps(window) if window is not None else None))
 
     def status(self,cid):
         scope=self.execution.scope(cid)
