@@ -92,3 +92,18 @@ agent's name. In this public tree only: `musebridge/atlas_cli.py` →
 `musebridge-cli.json`, and its IPC server name prefix is `MuseBridge-cli-`.
 The owner's own build keeps the original names; the rename is a publication
 transform, applied consistently so the published tree is self-contained.
+
+## 2026-12-11 (night) — business material removed; history rewritten
+
+An exposure audit (owner-ordered, two workers + an independent checker,
+verdict NOT FIT) found business material belonging to the owner's private
+business software in the 2026-12-11 refresh that the credential/identifier
+sanitize had never covered: a real identification-trial record from that
+software, the local-inbox design doc's strategy passages for it, its
+internal page names and local service URL in the page-panel code and its
+tests, and an internal master-plan path in the upgrade plan. The owner ordered it out. The Dec 11 commits were
+rewritten from the last clean November commit with that material removed or
+genericised and force-pushed; the November history is untouched. Verified
+after the rewrite: no pricing, promo, discount, cost, revenue, buyer,
+customer, order, or store-name data has ever appeared in any commit, and the
+removed items no longer appear in any commit.
