@@ -98,7 +98,7 @@ JOB_TERMINAL_STATES = {"succeeded", "failed", "cancelled", "interrupted",
 
 USAGE_RULES = """\
 Rules for calling programs:
-- atlas exec "task" waits and prints only Atlas's reply to stdout.
+- musebridge exec "task" waits and prints only Atlas's reply to stdout.
 - A call is all Atlas gets: make the task self-contained — name the
   project/work item, the exact deliverable, and how to verify it. For
   long work, tell Atlas to write the deliverable to a file and reply
@@ -967,7 +967,7 @@ def original_task_text(conn, conversation_id: str, queue_id: str,
 
 def build_resume_text(conn, conversation_id: str, queue_id: str,
                       snap: dict) -> str:
-    """The continuation request for `atlas resume`: identifies itself
+    """The continuation request for `musebridge resume`: identifies itself
     as a resume, carries everything the held snapshot knows (reason,
     partial reply, changed files, live jobs), instructs Atlas to
     re-check state and reattach jobs before doing anything new, and
@@ -1052,7 +1052,7 @@ def cmd_resume(args) -> int:
         print(json.dumps({"ok": False,
                           "error": "only a held/interrupted request can "
                                    "be resumed; inspect it with "
-                                   "`atlas status` first",
+                                   "`musebridge status` first",
                           "queue_id": args.queue_id,
                           "request_id": request_id,
                           "run_state": snap.get("run_state"),
@@ -1115,7 +1115,7 @@ def main(argv=None) -> int:
 
     conv_help = ("dedicated MuseBridge conversation id (not main); "
                  "defaults to MUSEBRIDGE_CONVERSATION_ID or the configured "
-                 "default from `atlas config set-default`")
+                 "default from `musebridge config set-default`")
 
     p_exec = sub.add_parser("exec", help="call Atlas, wait, and print only "
                                          "the reply text to stdout")
@@ -1166,7 +1166,7 @@ def main(argv=None) -> int:
         return args.fn(args)
     except BrokenPipeError:
         # The reader of our stdout closed the pipe early (e.g.
-        # `atlas exec ... | head`). That is a local output failure, not
+        # `musebridge exec ... | head`). That is a local output failure, not
         # a refusal (4) and not the IPC transport (6): silence the
         # broken stream the CPython-documented way and return the
         # documented local-fatal code 1, with no traceback.
