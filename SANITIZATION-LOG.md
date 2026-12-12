@@ -80,3 +80,15 @@ before publication: no findings outside the LICENSE copyright line. An
 independent checker audited the refreshed tree against the raw source;
 its one finding (the owner's first name surviving inside a link anchor)
 was fixed before publication.
+
+## 2026-12-11 (later) — CLI renamed in the public tree
+
+At the owner's direction, the command-line client is not published under his
+agent's name. In this public tree only: `musebridge/atlas_cli.py` →
+`musebridge/musebridge_cli.py`, `atlas_ipc.py` → `musebridge_ipc.py`,
+`atlas_protocol.py` → `musebridge_protocol.py`; the command is `musebridge`
+(argparse prog, docs, examples); its environment variables are
+`MUSEBRIDGE_CONVERSATION_ID` / `MUSEBRIDGE_CLI_ENDPOINT`, its config file is
+`musebridge-cli.json`, and its IPC server name prefix is `MuseBridge-cli-`.
+The owner's own build keeps the original names; the rename is a publication
+transform, applied consistently so the published tree is self-contained.

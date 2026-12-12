@@ -7,14 +7,14 @@ entries below are dated snapshots of what the public tree contains.
 ## 2026-12-11
 
 Refreshed from the private working tree (branch `codex/parallel-chats`,
-HEAD c848a84b, 2026-12-07, plus uncommitted work; the `atlas` CLI file is
+HEAD c848a84b, 2026-12-07, plus uncommitted work; the `musebridge` CLI file is
 the 2026-12-11 build (bug-fix Waves 1, 2 and 4), deployed to the PC the
 same day). 73 files added and 53 changed against the 2026-11-16 public
 tree.
 
 ### Added
-- **The `atlas` command-line client** (`musebridge/atlas_cli.py`,
-  `atlas_ipc.py`, `atlas_protocol.py`): an outside agent or script can hand
+- **The `musebridge` command-line client** (`musebridge/musebridge_cli.py`,
+  `musebridge_ipc.py`, `musebridge_protocol.py`): an outside agent or script can hand
   work to the harness over a named-pipe IPC channel and collect the reply,
   with no access to pairing credentials. The protocol module is stdlib-only
   (no Qt). Exit codes are a documented contract (0 reply finished, 1 local
@@ -29,7 +29,7 @@ tree.
   continuation-aware (a turn that ends in a visual check is not reported
   as done until its continuation run replies), held snapshots carry the
   reason, any partial reply, changed files and live jobs, and
-  `atlas resume` re-attaches to interrupted work under a new request id.
+  `musebridge resume` re-attaches to interrupted work under a new request id.
 - **Local inbox (MB-38):** a file-backed local inbox with client and UI
   modules, so agents on the same machine can leave work and results for
   each other without a network service.

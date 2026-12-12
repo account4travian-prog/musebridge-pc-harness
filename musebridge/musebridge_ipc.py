@@ -5,7 +5,7 @@ Modeled directly on musebridge/activation.py: a QLocalServer restricted to
 the current Windows user, a bounded single message per connection, no
 replay, and no listener on any network interface. It differs from the
 activation endpoint only in payload: instead of the single word "show", a
-connection carries one JSON request defined in musebridge/atlas_protocol.py
+connection carries one JSON request defined in musebridge/musebridge_protocol.py
 and receives one JSON response.
 
 Safety properties, by construction:
@@ -24,18 +24,18 @@ from __future__ import annotations
 from PySide6.QtCore import QTimer
 from PySide6.QtNetwork import QLocalServer, QLocalSocket
 
-from .atlas_protocol import MAX_REQUEST_BYTES, encode_response, handle_request, server_name
+from .musebridge_protocol import MAX_REQUEST_BYTES, encode_response, handle_request, server_name
 
 CLIENT_TIMEOUT_MS = 5000
 
 
-def install_atlas_ipc(window, directory, *, catalog, queue):
+def install_musebridge_ipc(window, directory, *, catalog, queue):
     """Listen for Atlas CLI requests and admit them to the request queue.
 
     `window` is the MuseBridge main window (QObject parent / event thread).
     `catalog` and `queue` are window.worker.catalog and window.worker.queue.
     Returns the server; keep it referenced for the app's lifetime, e.g.
-    `window.atlas_server = install_atlas_ipc(...)`.
+    `window.musebridge_server = install_musebridge_ipc(...)`.
     """
     server = QLocalServer(window)
     server.setSocketOptions(QLocalServer.SocketOption.UserAccessOption)
@@ -44,8 +44,8 @@ def install_atlas_ipc(window, directory, *, catalog, queue):
         message = server.errorString()
         server.close()
         server.deleteLater()
-        raise OSError("Could not install Atlas IPC listener: " + message)
-    server._atlas_clients = set()
+        raise OSError("Could not install MuseBridge CLI IPC listener: " + message)
+    server._cli_clients = set()
 
     def accept_connections():
         while server.hasPendingConnections():
@@ -53,7 +53,7 @@ def install_atlas_ipc(window, directory, *, catalog, queue):
             if socket is None:
                 continue
             socket.setReadBufferSize(MAX_REQUEST_BYTES + 1)
-            server._atlas_clients.add(socket)
+            server._cli_clients.add(socket)
             state = {"buffer": bytearray(), "done": False}
             timer = QTimer(socket)
             timer.setSingleShot(True)
@@ -75,7 +75,7 @@ def install_atlas_ipc(window, directory, *, catalog, queue):
                     client.disconnectFromServer()
                 except RuntimeError:
                     pass
-                server._atlas_clients.discard(client)
+                server._cli_clients.discard(client)
                 try:
                     client.deleteLater()
                 except RuntimeError:

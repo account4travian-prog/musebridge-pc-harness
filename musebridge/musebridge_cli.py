@@ -1,19 +1,19 @@
-"""atlas — ask Atlas (Muse) for work from a program on this PC.
+"""musebridge — ask Atlas (Muse) for work from a program on this PC.
 
 Runs on the owner's Windows PC, next to MuseBridge. It does not talk to
 Muse itself and holds no credentials: it hands one request to the *running*
 MuseBridge app over that app's current-user local IPC endpoint
-(musebridge/atlas_ipc.py), MuseBridge queues and sends it through its own
+(musebridge/musebridge_ipc.py), MuseBridge queues and sends it through its own
 guarded request queue, and this CLI reads the outcome back from the harness
 database (harness.sqlite) that MuseBridge maintains.
 
-Installed on PATH as `atlas` (an atlas.cmd shim next to codex.cmd /
+Installed on PATH as `musebridge` (a musebridge.cmd shim next to codex.cmd /
 claude.cmd in %APPDATA%\\npm), callable from any working directory — the
 way a local agent program (e.g. a Claude Code / Opus session) calls the
 Codex CLI for GPT models:
 
-    atlas exec "run the relay claim tests and fix what fails"
-    atlas --help
+    musebridge exec "run the relay claim tests and fix what fails"
+    musebridge --help
 
 `exec` is the Codex-style form: it waits for Atlas to finish and prints
 ONLY the reply text to stdout (progress and errors go to stderr), so a
@@ -21,20 +21,20 @@ calling program can consume the reply directly. `call` is the explicit
 form with a JSON acknowledgement, for callers that want the queue_id
 first and poll themselves:
 
-    atlas call "task text" --wait
-    atlas status <queue_id>
-    atlas result <queue_id>
-    atlas conversations
+    musebridge call "task text" --wait
+    musebridge status <queue_id>
+    musebridge result <queue_id>
+    musebridge conversations
 
 The dedicated conversation is configured once, at install time — callers
 do not pass it per call:
 
-    atlas config set-default --conversation <dedicated-conversation-id>
-    atlas config show
+    musebridge config set-default --conversation <dedicated-conversation-id>
+    musebridge config show
 
 Resolution order for the conversation: --conversation flag, then the
-ATLAS_CONVERSATION_ID environment variable, then the configured default
-(atlas-cli.json in the MuseBridge data directory). 'main' is never a
+MUSEBRIDGE_CONVERSATION_ID environment variable, then the configured default
+(musebridge-cli.json in the MuseBridge data directory). 'main' is never a
 valid target and is refused by the protocol layer.
 
 Exit codes: 0 = reply finished (or info printed), 1 = local fatal error
@@ -70,7 +70,7 @@ import time
 import uuid
 from pathlib import Path
 
-from .atlas_protocol import server_name
+from .musebridge_protocol import server_name
 
 DONE_RUN_STATES = {"remote_finished", "remote_reply_finished"}
 FAILED_RUN_STATES = {"interrupted"}
@@ -106,7 +106,7 @@ Rules for calling programs:
 - Exit 1 (local fatal / output pipe closed): the failure is on this
   machine, in this CLI — nothing was refused. Check the local error.
 - Exit 2 (timeout): the request may still complete. Poll with
-  `atlas status <queue_id>` / `atlas result <queue_id>`. NEVER resend.
+  `musebridge status <queue_id>` / `musebridge result <queue_id>`. NEVER resend.
 - Exit 3 (held/unknown): stop and inspect in MuseBridge first.
 - Exit 4 (refused/unreachable): MuseBridge is not running or the
   request was refused. Report it; do not fall back to another
@@ -120,7 +120,7 @@ Rules for calling programs:
 - Exit 7 (finished, no reply): the run finished but produced no reply
   text. The task did run — check the conversation and the project
   files before deciding; do not blindly resend.
-- atlas resume <queue_id> resumes a held/interrupted request as a NEW
+- musebridge resume <queue_id> resumes a held/interrupted request as a NEW
   request (new --request-id, never a replay) that carries the old
   run's reason, partial reply, changed files and live jobs, and tells
   Atlas to re-check the worktree state before continuing.
@@ -195,7 +195,7 @@ def db_path() -> Path:
 # ---------------------------------------------------------------- config
 
 def config_path() -> Path:
-    return find_data_dir() / "atlas-cli.json"
+    return find_data_dir() / "musebridge-cli.json"
 
 
 def load_config() -> dict:
@@ -214,11 +214,11 @@ def save_config(config: dict) -> Path:
 
 
 def resolve_conversation(explicit: str | None) -> str | None:
-    """--conversation flag > ATLAS_CONVERSATION_ID env > configured
-    default (atlas-cli.json, written by `atlas config set-default`)."""
+    """--conversation flag > MUSEBRIDGE_CONVERSATION_ID env > configured
+    default (musebridge-cli.json, written by `musebridge config set-default`)."""
     if explicit:
         return explicit
-    env = os.environ.get("ATLAS_CONVERSATION_ID")
+    env = os.environ.get("MUSEBRIDGE_CONVERSATION_ID")
     if env:
         return env
     default = load_config().get("default_conversation")
@@ -226,9 +226,9 @@ def resolve_conversation(explicit: str | None) -> str | None:
 
 
 NO_CONVERSATION = ("no conversation selected: pass --conversation, set "
-                   "ATLAS_CONVERSATION_ID, or run "
-                   "`atlas config set-default --conversation <id>` "
-                   "(find ids with `atlas conversations`)")
+                   "MUSEBRIDGE_CONVERSATION_ID, or run "
+                   "`musebridge config set-default --conversation <id>` "
+                   "(find ids with `musebridge conversations`)")
 
 
 # ---------------------------------------------------------------- transport
@@ -238,10 +238,10 @@ def send_request(payload: dict, *, endpoint: str | None = None,
     """One request, one response, over the local IPC endpoint.
 
     Windows: the endpoint is a named pipe (Qt QLocalServer). Tests and
-    non-Windows runs may point ATLAS_CLI_ENDPOINT at a Unix socket path.
+    non-Windows runs may point MUSEBRIDGE_CLI_ENDPOINT at a Unix socket path.
     """
     data = (json.dumps(payload) + "\n").encode("utf-8")
-    endpoint = endpoint or os.environ.get("ATLAS_CLI_ENDPOINT")
+    endpoint = endpoint or os.environ.get("MUSEBRIDGE_CLI_ENDPOINT")
     if endpoint and Path(endpoint).is_socket():
         sock = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
         sock.settimeout(timeout)
@@ -688,7 +688,7 @@ def cmd_conversations(_args) -> int:
 def admit(text: str, conversation_id: str, request_id: str) -> dict:
     """Send one request to the running MuseBridge app. Returns the IPC
     response dict ({"ok": True, "queue_id": ...} or {"ok": False, ...})."""
-    prefixed = ("[atlas-cli request " + request_id + "] Sent by a local agent "
+    prefixed = ("[musebridge-cli request " + request_id + "] Sent by a local agent "
                 "program on this PC through MuseBridge. Reply in this "
                 "conversation with the result; your reply text is returned to "
                 "the caller as the deliverable. For long-running work, do "
@@ -759,7 +759,7 @@ def poll_result(conversation_id: str, queue_id: str, timeout: float):
 
 
 def settle_empty(conversation_id: str, queue_id: str, snap: dict) -> dict:
-    """Grace re-check for a one-shot read (atlas result) that found a
+    """Grace re-check for a one-shot read (musebridge result) that found a
     finished-but-empty run: re-read for up to EMPTY_REPLY_GRACE_S in
     case the reply row lands late. Returns the freshest snapshot —
     which may have gained a reply, become held, or show a continuation
@@ -929,7 +929,7 @@ def cmd_result(args) -> int:
     return 3 if snap.get("held") else 2
 
 
-_ADMIT_PREFIX_RE = re.compile(r"^\[atlas-cli request [^\]]*\].*?\n\n",
+_ADMIT_PREFIX_RE = re.compile(r"^\[musebridge-cli request [^\]]*\].*?\n\n",
                               re.DOTALL)
 
 
@@ -1103,7 +1103,7 @@ def cmd_config_show(args) -> int:
 def main(argv=None) -> int:
     _force_utf8_stdio()
     parser = _ArgumentParser(
-        prog="atlas",
+        prog="musebridge",
         description="Ask Atlas (Muse) for work through the running "
                     "MuseBridge app on this PC. The reply in the dedicated "
                     "MuseBridge conversation is the deliverable.",
@@ -1114,7 +1114,7 @@ def main(argv=None) -> int:
     sub.add_parser("conversations").set_defaults(fn=cmd_conversations)
 
     conv_help = ("dedicated MuseBridge conversation id (not main); "
-                 "defaults to ATLAS_CONVERSATION_ID or the configured "
+                 "defaults to MUSEBRIDGE_CONVERSATION_ID or the configured "
                  "default from `atlas config set-default`")
 
     p_exec = sub.add_parser("exec", help="call Atlas, wait, and print only "

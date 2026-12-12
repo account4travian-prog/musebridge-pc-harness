@@ -96,7 +96,7 @@ def encode_response(response: dict) -> bytes:
 
 
 def server_name(directory) -> str:
-    """QLocalServer name for the Atlas IPC endpoint of one MuseBridge
+    """QLocalServer name for the MuseBridge CLI IPC endpoint of one MuseBridge
     profile. Mirrors musebridge.activation._server_name so the two local
     endpoints can never collide and profiles stay separate."""
     import hashlib
@@ -105,4 +105,4 @@ def server_name(directory) -> str:
 
     profile = Path(directory).expanduser().resolve(strict=False)
     identity = os.path.normcase(str(profile)).casefold().encode("utf-8")
-    return "MuseBridge-atlas-" + hashlib.sha256(identity).hexdigest()
+    return "MuseBridge-cli-" + hashlib.sha256(identity).hexdigest()

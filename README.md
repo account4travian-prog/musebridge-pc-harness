@@ -59,7 +59,7 @@ project uses, plus the S3 native USB socket), Bluetooth 5.0 LE and Wi-Fi.
   transparent quiet idle, hover controls and a compact quick-chat composer
   (see `musebridge/companion.py`). Phase 2 adds a perching and ducking
   engine and rate-limited `companion.*` tools.
-- A command-line client (`atlas`, in `musebridge/atlas_cli.py`): outside
+- A command-line client (`musebridge`, in `musebridge/musebridge_cli.py`): outside
   agents and scripts hand work to the harness over named-pipe IPC and
   collect replies, without pairing credentials. Exit codes are a documented
   contract (including a dedicated code for a transport drop during

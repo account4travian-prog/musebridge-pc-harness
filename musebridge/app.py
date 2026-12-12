@@ -813,8 +813,8 @@ def main():
         window.worker.close()
         return 4
     try:
-        from .atlas_ipc import install_atlas_ipc
-        window.atlas_server = install_atlas_ipc(
+        from .musebridge_ipc import install_musebridge_ipc
+        window.musebridge_server = install_musebridge_ipc(
             window,directory,catalog=window.worker.catalog,queue=window.worker.queue)
     except (RuntimeError,OSError):
         pass
